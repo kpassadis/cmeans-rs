@@ -1,5 +1,5 @@
 use crate::serialization::option_mat_serde;
-use crate::utils::{Axis, Cmp, submat, sum, which};
+use crate::utils::{Axis, Cmp, which};
 use faer::Mat;
 use rand::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -36,8 +36,9 @@ pub struct SubspaceKMeans {
 impl SubspaceKMeans {
     /// Internal constructor used in the fit function to initialize the hyperparameters of a model.
     fn new(c: usize, alpha: f64, epsilon: f64) -> Self {
-        let epsilon = epsilon.max(1e-6);
-        let alpha = alpha.max(1.5);
+        assert!(c > 0, "c must be > 0");
+        assert!(alpha > 1.0, "alpha must be > 1.0");
+        let epsilon = epsilon.max(1e-12);
         Self {
             c,
             alpha,
@@ -65,11 +66,43 @@ impl SubspaceKMeans {
         weights
     }
 
+    /// Returns a reference to the cluster-center matrix.
+    pub fn get_centers<'a>(&'a self) -> &'a Mat<f64> {
+        self.centers
+            .as_ref()
+            .expect("model has not been initialized")
+    }
+
     /// Returns a reference to an index vector where each position of the vector is assigned a discrete value in the set {0,...c-1}
-    pub fn get_members(&self) -> &[usize] {
+    pub fn get_cluster_members(&self) -> &[usize] {
         self.members
             .as_ref()
             .expect("model has not been initialized")
+    }
+
+    /// Predicts hard cluster assignments for an input matrix `x` of shape `(n, p)`.
+    pub fn predict_hard(&self, x: &Mat<f64>) -> Vec<usize> {
+        let weights = self.get_weights();
+        let distances = self.weighted_distances(x, weights);
+        which(&distances, Axis::Vertical, Cmp::Min)
+    }
+
+    /// Given some input matrix and a cluster index the function returns the indices of the
+    /// rows of the matrix that belong to the particular cluster center.
+    ///
+    /// # Arguments
+    /// - `x`: the input matrix of shape [n x p]
+    /// - `cluster_idx`: The index of the cluster
+    pub fn get_members(&self, x: &Mat<f64>, cluster_idx: usize) -> Vec<usize> {
+        let centers = self.get_centers();
+        assert!(cluster_idx < centers.nrows(), "cluster_idx out of bounds");
+        let preds = self.predict_hard(x);
+
+        preds
+            .into_iter()
+            .enumerate()
+            .filter_map(|(i, c)| if c == cluster_idx { Some(i) } else { None })
+            .collect()
     }
 
     /// Initializes the model state from the input data.
@@ -99,29 +132,26 @@ impl SubspaceKMeans {
     fn init(&mut self, x: &Mat<f64>) {
         let (n, p) = x.shape();
         assert!(self.c <= n, "c must be <= n");
-        let mut weights = Mat::<f64>::ones(self.c, p);
+        let init_weight = 1.0 / p as f64;
+        let weights = Mat::<f64>::from_fn(self.c, p, |_, _| init_weight);
         let mut centers = Mat::<f64>::zeros(self.c, p);
-
-        for i in 0..self.c {
-            for j in 0..p {
-                weights[(i, j)] /= p as f64;
-            }
-        }
 
         let mut rng = rand::rng();
         let mut indexes: Vec<usize> = (0..n).collect();
         indexes.shuffle(&mut rng);
 
-        indexes.iter().take(self.c).enumerate().for_each(|(i, r)| {
+        for (i, &r) in indexes.iter().take(self.c).enumerate() {
             for j in 0..p {
-                centers[(i, j)] = x[(*r, j)];
+                centers[(i, j)] = x[(r, j)];
             }
-        });
+        }
+
         self.weights = Some(weights);
         self.centers = Some(centers);
         self.update_members(x);
         self.update_centers(x);
         self.update_weights(x);
+        self.progress.push(self.objective(x));
     }
 
     /// Updates the hard cluster assignment of each input sample.
@@ -166,38 +196,31 @@ impl SubspaceKMeans {
     /// Panics if the model centers have not been initialized.
     pub fn weighted_distances(&self, x: &Mat<f64>, weights: &Mat<f64>) -> Mat<f64> {
         let (n, p) = x.shape();
-        debug_assert_eq!(weights.shape(), (self.c, p));
-        debug_assert_eq!(self.centers.as_ref().unwrap().shape(), (self.c, p));
-        //Distance matrix has shape [kxn]
-        let mut distances = Mat::<f64>::zeros(self.c, n);
-        //Get a reference to the cluster centers. Note that the init method must have been called
-        //otherwise unwrap will cause panic.
         let centers = self
             .centers
             .as_ref()
             .expect("Init method must have been called");
-        //In the loop we calculate the distances for each cluster.
-        distances
-            .row_iter_mut()
-            .enumerate()
-            .for_each(|(k, mut row)| {
-                let center = centers.row(k);
-                let w_k = weights.row(k);
-                // precompute w^alpha
-                let mut walpha = vec![0.0; p];
-                for j in 0..p {
-                    walpha[j] = w_k[j].powf(self.alpha);
-                }
+        debug_assert_eq!(weights.shape(), (self.c, p));
+        debug_assert_eq!(centers.shape(), (self.c, p));
 
+        let mut distances = Mat::<f64>::zeros(self.c, n);
+        let mut walpha = vec![0.0; p];
+
+        for k in 0..self.c {
+            for j in 0..p {
+                walpha[j] = weights[(k, j)].powf(self.alpha);
+            }
+
+            // Column-major outer loop for cache locality on `x`
+            for j in 0..p {
+                let w = walpha[j];
+                let c_kj = centers[(k, j)];
                 for i in 0..n {
-                    let mut dist = 0.0;
-                    for j in 0..p {
-                        let d = x[(i, j)] - center[j];
-                        dist += walpha[j] * d * d;
-                    }
-                    row[i] = dist;
+                    let d = x[(i, j)] - c_kj;
+                    distances[(k, i)] += w * d * d;
                 }
-            });
+            }
+        }
 
         distances
     }
@@ -219,64 +242,53 @@ impl SubspaceKMeans {
     /// Panics if the model has not been initialized.
     fn update_weights(&mut self, x: &Mat<f64>) {
         let (_, p) = x.shape();
-        //Cloning the weights is not expensive as the dimensions are [c x p], which should not be large
-        //even for a moderately large number of features.
         let mut weights = self
             .weights
-            .clone()
+            .take()
             .expect("Init method must have been called");
         let centers = self.centers.as_ref().unwrap();
         let members = self.members.as_ref().unwrap();
-        //clusters is k vectors (one per cluster) and each contains the indexes of
-        //the clusters memebrs of the training data points.
+
         let mut clusters = vec![Vec::new(); self.c];
         for (i, &k) in members.iter().enumerate() {
             clusters[k].push(i);
         }
 
-        //Compute the power outside the loop so that you don't have to recompute
         let power = -1.0 / (self.alpha - 1.0);
+        let uniform_weight = 1.0 / p as f64;
+        let mut col_dispersions = vec![0.0; p];
 
-        //println!("Members: {:?}", members);
-        //Each row of the weight corresponds to the weights of a cluster (there are c of those).
-        weights
-            .row_iter_mut()
-            .zip(centers.row_iter())
-            .enumerate()
-            .for_each(|(k, (mut wv, center))| {
-                //Get the rows of the dataset that has been assigned to the particular cluster
-                let cluster_members = &clusters[k];
-
-                //println!("{k}, {:?}", &cluster_members);
-                if !cluster_members.is_empty() {
-                    let mut dists = Mat::<f64>::zeros(cluster_members.len(), p);
-                    cluster_members.iter().enumerate().for_each(|(i, k)| {
-                        for j in 0..p {
-                            dists[(i, j)] = (x[(*k, j)] - center[j]).powi(2);
-                        }
-                    });
-
-                    //Step 2: Sum across the vertical axis to get a matrix of dimension [1xp]
-                    //Step 3: calculate the total sum of distances
-                    //Step 4: divide each distance by the total. This is the new weight vector
-                    let dists = sum(&dists, Axis::Vertical);
-                    dists.col_iter().enumerate().for_each(|(i, col)| {
-                        wv[i] = col[0] + self.epsilon;
-                        wv[i] = wv[i].powf(power);
-                    });
-
-                    let total = wv.sum();
-                    if total > 0.0 && total.is_finite() {
-                        wv.iter_mut().for_each(|x| {
-                            *x /= total;
-                        });
-                    } else {
-                        wv.iter_mut().for_each(|x| {
-                            *x = 1.0 / p as f64;
-                        });
-                    }
+        for (k, cluster_members) in clusters.iter().enumerate() {
+            if cluster_members.is_empty() {
+                for j in 0..p {
+                    weights[(k, j)] = uniform_weight;
                 }
-            });
+                continue;
+            }
+
+            // Column-major accumulation: zero heap allocations per cluster
+            for j in 0..p {
+                let c_kj = centers[(k, j)];
+                let mut disp = 0.0;
+                for &sample_idx in cluster_members {
+                    let diff = x[(sample_idx, j)] - c_kj;
+                    disp += diff * diff;
+                }
+                col_dispersions[j] = (disp + self.epsilon).powf(power);
+            }
+
+            let total: f64 = col_dispersions.iter().sum();
+            if total > 0.0 && total.is_finite() {
+                let inv_total = 1.0 / total;
+                for j in 0..p {
+                    weights[(k, j)] = col_dispersions[j] * inv_total;
+                }
+            } else {
+                for j in 0..p {
+                    weights[(k, j)] = uniform_weight;
+                }
+            }
+        }
 
         self.weights = Some(weights);
     }
@@ -288,31 +300,53 @@ impl SubspaceKMeans {
     /// - `x`: Input data matrix of shape `(n, p)`, where `n` is the number of samples
     ///   and `p` is the number of features.
     fn update_centers(&mut self, x: &Mat<f64>) {
-        let mut centers = self.centers.clone().expect("Init must be called");
+        let (n, p) = x.shape();
+        let mut centers = self.centers.take().expect("Init must be called");
         let members = self.members.as_ref().unwrap();
+
         let mut clusters = vec![Vec::new(); self.c];
         for (i, &k) in members.iter().enumerate() {
             clusters[k].push(i);
         }
-        centers
-            .row_iter_mut()
-            .enumerate()
-            .for_each(|(k, mut center)| {
-                let cluster_members = &clusters[k];
-                if !cluster_members.is_empty() {
-                    //Update the cluster center.
-                    //The submat function returns the subset of x that belongs to this cluster
-                    //This implementation is suboptimal since the submat creates copies
-                    let xm = submat(x, cluster_members, Axis::Horizontal);
-                    //Sum the elements of the matrix across the vertical axis.
-                    let xm = sum(&xm, Axis::Vertical);
-                    xm.col_iter().enumerate().for_each(|(j, c)| {
-                        center[j] = c[0] / cluster_members.len() as f64;
-                    });
+
+        let has_empty = clusters.iter().any(|c| c.is_empty());
+
+        for (k, cluster_members) in clusters.iter().enumerate() {
+            if !cluster_members.is_empty() {
+                let inv_len = 1.0 / cluster_members.len() as f64;
+                // Column-major outer loop for cache-friendly reads on `x`
+                for j in 0..p {
+                    let mut sum = 0.0;
+                    for &sample_idx in cluster_members {
+                        sum += x[(sample_idx, j)];
+                    }
+                    centers[(k, j)] = sum * inv_len;
                 }
-            });
+            }
+        }
 
         self.centers = Some(centers);
+
+        // Re-seed empty clusters to the worst-fitted samples
+        if has_empty {
+            let weights = self.weights.as_ref().unwrap();
+            let d = self.weighted_distances(x, weights);
+            let mut sample_costs: Vec<(usize, f64)> =
+                (0..n).map(|i| (i, d[(members[i], i)])).collect();
+            sample_costs.sort_by(|a, b| b.1.total_cmp(&a.1));
+
+            let centers = self.centers.as_mut().unwrap();
+            let mut fallback_idx = 0;
+            for (k, cluster_members) in clusters.iter().enumerate() {
+                if cluster_members.is_empty() && fallback_idx < n {
+                    let chosen_sample = sample_costs[fallback_idx].0;
+                    fallback_idx += 1;
+                    for j in 0..p {
+                        centers[(k, j)] = x[(chosen_sample, j)];
+                    }
+                }
+            }
+        }
     }
 
     /// Computes the value of the clustering objective under the current model state.
@@ -379,7 +413,7 @@ impl SubspaceKMeans {
             self.centers.is_some() && self.weights.is_some(),
             "Call init() before fit()"
         );
-        let mut progress: Vec<f64> = Vec::new();
+
         for _ in 0..n_iter {
             let prev = self.members.clone();
             self.update_members(x);
@@ -388,10 +422,8 @@ impl SubspaceKMeans {
             }
             self.update_centers(x);
             self.update_weights(x);
-            progress.push(self.objective(x));
+            self.progress.push(self.objective(x));
         }
-
-        self.progress = progress;
     }
 
     /// Fits a Subspace K-Means model to the input data and returns the trained model.
@@ -425,7 +457,7 @@ impl SubspaceKMeans {
     pub fn fit(c: usize, alpha: f64, epsilon: f64, x: &Mat<f64>, n_iter: usize) -> Self {
         let mut model = SubspaceKMeans::new(c, alpha, epsilon);
         model.init(x);
-        model.fit_model(&x, n_iter);
+        model.fit_model(x, n_iter);
         model
     }
 }
@@ -447,7 +479,7 @@ mod tests {
         ];
 
         let c: usize = 3;
-        let alpha = 1.0;
+        let alpha = 1.5;
         let epsilon = 1e-8;
         let mut model = SubspaceKMeans::new(c, alpha, epsilon);
         model.init(&x);
@@ -456,6 +488,12 @@ mod tests {
         let distances = model.weighted_distances(&x, &weights);
         assert_eq!(distances.nrows(), c);
         assert_eq!(distances.ncols(), x.nrows());
+    }
+
+    #[test]
+    #[should_panic(expected = "alpha must be > 1.0")]
+    fn test_invalid_alpha_panics() {
+        let _ = SubspaceKMeans::new(2, 1.0, 1e-8);
     }
 
     #[test]
@@ -478,7 +516,8 @@ mod tests {
         model.init(&x);
 
         model.update_weights(&x);
-        println!("{:?}", model.weights.as_ref().unwrap());
-        assert_eq!(model.weights.unwrap().sum() as usize, 2)
+        let weight_sum = model.weights.as_ref().unwrap().sum();
+        assert!((weight_sum - 2.0).abs() < 1e-12);
+        assert!(!model.get_progress().is_empty());
     }
 }

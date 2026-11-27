@@ -222,7 +222,7 @@ fn test_wine() {
 
     let model = SubspaceKMeans::fit(3, 2.0, 1e-6, &x_scaled, 30);
     println!("{:?}", model.get_progress());
-    println!("{:?}", model.get_members());
+    println!("{:?}", model.get_cluster_members());
     println!("{:?}", model.get_weights());
 }
 
@@ -235,7 +235,7 @@ fn test_breast_cancer_subspace() {
     let x_scaled = scaler.transform(&x);
 
     let model = SubspaceKMeans::fit(2, 2.0, 1e-6, &x_scaled, 30);
-    println!("{:?}", model.get_members());
+    println!("{:?}", model.get_cluster_members());
     println!("{:?}", model.get_weights());
 
     let weights = model.get_weights();

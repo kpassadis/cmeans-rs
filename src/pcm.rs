@@ -1,3 +1,4 @@
+use crate::utils::{self};
 use faer::{Mat, RowRef, unzip, zip};
 use rand::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -184,6 +185,52 @@ pub struct PossibilisticMeans {
 }
 
 impl PossibilisticMeans {
+    /// Predicts the typicality matrix for new data points `x`.
+    ///
+    /// Returns a matrix of shape `[n x c]`, where `n` is the number of samples in `x`
+    /// and `c` is the number of clusters. Unlike fuzzy memberships, each entry `t[(i, j)]`
+    /// represents the unnormalized typicality of sample `i` with respect to cluster `j`
+    /// independently of all other clusters.
+    ///
+    /// # Arguments
+    /// - `x`: Input data matrix of dimensions `[n x p]`.
+    pub fn predict_typicalities(&self, x: &Mat<f64>) -> Mat<f64> {
+        let m = self.clusters[0].m;
+        let alpha = 1.0 / (m - 1.0);
+        let n = x.nrows();
+        let c = self.clusters.len();
+
+        let cols: Vec<Mat<f64>> = self
+            .clusters
+            .iter()
+            .map(|cl| {
+                let dist_sq = crate::metrics::sq_euclidean_distances(cl.v.row(0), x.as_ref());
+                let gamma = cl.gamma.max(f64::EPSILON);
+
+                Mat::from_fn(n, 1, |i, _| {
+                    let d = dist_sq[(i, 0)];
+                    if d == 0.0 {
+                        1.0
+                    } else {
+                        1.0 / (1.0 + (d / gamma).powf(alpha))
+                    }
+                })
+            })
+            .collect();
+
+        Mat::from_fn(n, c, |i, j| cols[j][(i, 0)])
+    }
+
+    /// Converts fuzzy memberships into crisp/hard cluster assignments.
+    ///
+    /// Assigns each data point to the cluster for which it has the highest membership degree.
+    ///
+    /// # Returns
+    /// A vector of length `n` containing the assigned cluster index `[0, c-1]` for each data point.
+    pub fn predict_hard(&self, x: &Mat<f64>) -> Vec<usize> {
+        let typicalities = self.predict_typicalities(x);
+        utils::which(&typicalities, utils::Axis::Horizontal, utils::Cmp::Max)
+    }
 
     pub fn fit(c: usize, m: f64, x: &Mat<f64>, n_iter: usize) -> Self {
         assert!(m > 1.05);
@@ -250,5 +297,22 @@ impl PossibilisticMeans {
         }
 
         Self { clusters, history }
+    }
+
+    /// Given some input matrix and a cluster index the function returns the indices of the
+    /// rows of the matrix that belong to the particular cluster center.
+    ///
+    /// # Arguments
+    /// - `x`: the input matrix of shape [n x p]
+    /// - `cluster_idx`: The index of the cluster
+    pub fn get_members(&self, x: &Mat<f64>, cluster_idx: usize) -> Vec<usize> {
+        assert!(cluster_idx > 0 && cluster_idx < self.clusters.len());
+        let preds = self.predict_hard(x);
+
+        preds
+            .into_iter()
+            .enumerate()
+            .filter_map(|(i, c)| if c == cluster_idx { Some(i) } else { None })
+            .collect()
     }
 }
