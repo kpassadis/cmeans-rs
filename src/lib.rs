@@ -6,6 +6,7 @@ use std::{
     thread::{self, ScopedJoinHandle},
 };
 
+pub mod gmm;
 pub mod metrics;
 pub mod pcm;
 pub mod preprocessing;
