@@ -200,6 +200,18 @@ impl GaussianMixtureModel {
         }
     }
 
+    /// Runs the Expectation (E) step on input data `x` (`[n x p]`).
+    /// The function returns a tuple. The first element of the tuple is a matrix that
+    /// consists of the responsibility for each pattern per component. The second element
+    /// of the tuple is the total log probability of obsering the whole dataset
+    /// and this should increase during the expectation maximization process and 
+    /// can be used as a convergence criterion.
+    ///
+    /// Returns `(gamma, log_likelihood)` where:
+    /// - `gamma` is a `[K x n]` matrix of posterior responsibilities (`gamma[(k, i)] = P(z_i = k | x_i)`),
+    ///   with each column summing to `1.0`.
+    /// - `log_likelihood` is the total marginal log-likelihood `sum_i ln P(x_i)`
+    /// 
     pub(crate) fn e_step(&self, x: &Mat<f64>) -> (Mat<f64>, f64) {
         let n = x.nrows();
         let k = self.components.len();
