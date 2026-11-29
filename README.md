@@ -45,6 +45,10 @@ And the equation to update the cluster centers is given by:
   <img src="https://latex.codecogs.com/svg.latex?\bg_white%20\mu_{jr}%20=%20\frac{\sum_{x%20\in%20C_j}%20x_r}{|C_j|}" alt="Center Update" />
 </div>
 
+## Clustering Perspectives
+
+![Clustering perspective](assets/clustering_perspective.jpeg)
+
 ## Example Usage
 
 <u> Breast cancer dataset </u>
