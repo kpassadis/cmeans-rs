@@ -1,5 +1,7 @@
 use crate::serialization::mat_serde;
+use faer::linalg::solvers::DenseSolveCore;
 use faer::{Mat, zip};
+use rand::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::f64::consts::PI;
 
@@ -37,7 +39,63 @@ impl Component {
         }
     }
 
-    // Returns a row vector [1 x n]
+    pub(crate) fn set_covariance(
+        &mut self,
+        sigma: Mat<f64>,
+        cov_type: CovarianceType,
+        reg_covar: f64,
+    ) {
+        let p = self.mu.ncols();
+
+        match cov_type {
+            CovarianceType::Diagonal => {
+                debug_assert_eq!(sigma.shape(), (1, p));
+                let mut log_det = 0.0;
+                let mut reg_sigma = Mat::<f64>::zeros(1, p);
+                let mut precision = Mat::<f64>::zeros(1, p);
+
+                for j in 0..p {
+                    let var = sigma[(0, j)].max(reg_covar);
+                    reg_sigma[(0, j)] = var;
+                    precision[(0, j)] = 1.0 / var;
+                    log_det += var.ln();
+                }
+
+                self.sigma = reg_sigma;
+                self.precision = precision;
+                self.log_det = log_det;
+            }
+            CovarianceType::Full => {
+                debug_assert_eq!(sigma.shape(), (p, p));
+                let mut reg_sigma = sigma;
+                for j in 0..p {
+                    reg_sigma[(j, j)] += reg_covar;
+                }
+
+                // Cholesky decomposition: Sigma = L * L^T
+                let llt = reg_sigma
+                    .llt(faer::Side::Lower)
+                    .expect("Regularized covariance matrix must be positive definite");
+                let l = llt.L();
+
+                // ln |Sigma| = 2 * sum_j ln(L_jj)
+                let mut log_det = 0.0;
+                for j in 0..p {
+                    log_det += 2.0 * l[(j, j)].ln();
+                }
+
+                // Solve Sigma * Precision = I -> Precision = Sigma^-1
+                let precision = llt.inverse();
+
+                self.sigma = reg_sigma;
+                self.precision = precision;
+                self.log_det = log_det;
+            }
+        }
+    }
+
+    /// The function calculates the log likelihood for each point in the dataset for the specific component.
+    /// Returns a row vector [1 x n].
     pub(crate) fn log_prob(&self, x: &Mat<f64>, cov_type: CovarianceType) -> Mat<f64> {
         let (n, p) = x.shape();
         let const_term = (p as f64) * (2.0 * PI).ln() + self.log_det;
@@ -81,5 +139,115 @@ impl Component {
 
         // `gamma_k.as_mat()` is a `[1 x n]` `MatRef`, so `[1 x n] * [n x p]` yields `Mat<f64>`
         self.mu = (gamma_k.as_mat() * x) * (1.0 / n_k);
+    }
+}
+
+struct GaussianMixtureModel {
+    components: Vec<Component>,
+    cov_type: CovarianceType,
+}
+
+impl GaussianMixtureModel {
+    /// The function is used to initialize:
+    /// 1. The prior probability of rach component.
+    /// 2. The mean vector mu of each component.
+    /// 3. The covariance sigma of each component.
+    ///
+    fn init(x: &Mat<f64>, k: usize, reg_covar: f64, cov_type: CovarianceType) -> Self {
+        let (n, p) = x.shape();
+        assert!(k > 0 && k <= n, "k must be in 1..=n");
+
+        // Shuffle the indexes. The reason is that the mean of each component will be
+        // initialized to a radnom vector from the input matrix.
+        let mut rng = rand::rng();
+        let mut indexes: Vec<usize> = (0..n).collect();
+        indexes.shuffle(&mut rng);
+
+        // Calculate the column variances. This returns a column vector [1 x p] where each
+        // value in the vector is the variance of the corresponding column.
+        let global_var = crate::utils::column_variances(x);
+
+        // The prior is initialized to be equal to 1/K, where K is the number of components in the mix.
+        // This is a uniform prior.
+        let init_pi = 1.0 / (k as f64);
+        let mut components = Vec::with_capacity(k);
+
+        for &sample_idx in indexes.iter().take(k) {
+            let mu = Mat::from_fn(1, p, |_, j| x[(sample_idx, j)]);
+
+            let init_sigma = match cov_type {
+                CovarianceType::Diagonal => global_var.clone(),
+                CovarianceType::Full => {
+                    // Start as diagonal matrix of feature variances; M-step learns off-diagonals
+                    Mat::from_fn(p, p, |r, c| if r == c { global_var[(0, r)] } else { 0.0 })
+                }
+            };
+
+            let mut comp = Component {
+                mu,
+                sigma: Mat::zeros(0, 0),
+                precision: Mat::zeros(0, 0),
+                log_det: 0.0,
+                pi: init_pi,
+            };
+            comp.set_covariance(init_sigma, cov_type, reg_covar);
+            components.push(comp);
+        }
+
+        GaussianMixtureModel {
+            components,
+            cov_type,
+        }
+    }
+
+    pub(crate) fn e_step(&self, x: &Mat<f64>) -> (Mat<f64>, f64) {
+        let n = x.nrows();
+        let k = self.components.len();
+
+        //This is waht will be returned: a matrix [Kxn] where each row corresponds to a
+        //component and each column has the value for the responsibility (posterior) for the ith input pattern x
+        let mut gamma = Mat::<f64>::zeros(k, n);
+        self.components.iter().enumerate().for_each(|(c, comp)| {
+            let log_prior = comp.pi.max(f64::EPSILON).ln();
+            //Returns the log likelihood for the given component for each pattern. This is fo
+            //dimenstion [1xn]
+            let log_lik = comp.log_prob(x, self.cov_type);
+            for i in 0..n {
+                //Calculate the nominator of the log responsibility.
+                gamma[(c, n)] = log_prior + log_lik[(0, i)];
+            }
+        });
+
+        //We now need to calculate the denominator
+        let mut total_log_likelihood = 0.0;
+        for i in 0..n {
+            let mut max_log = f64::NEG_INFINITY;
+            for c in 0..k {
+                if gamma[(c, i)] > max_log {
+                    max_log = gamma[(c, i)];
+                }
+            }
+
+            let mut sum_exp = 0.0;
+            for c in 0..k {
+                sum_exp += (gamma[(c, i)] - max_log).exp();
+            }
+
+            let log_denom = max_log + sum_exp.ln();
+            total_log_likelihood += log_denom;
+
+            // Convert log-responsibility -> responsibility in [0, 1]
+            for c in 0..k {
+                gamma[(c, i)] = (gamma[(c, i)] - log_denom).exp();
+            }
+        }
+
+        (gamma, total_log_likelihood)
+    }
+
+    pub fn fit(x: &Mat<f64>, k: usize, reg_covar: f64, cov_type: CovarianceType) -> Self {
+        let mut gmm = Self::init(x, k, reg_covar, cov_type);
+
+        gmm
     }
 }

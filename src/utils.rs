@@ -317,6 +317,47 @@ pub fn distance_matrix(input: &Mat<f64>, axis: Axis) -> Mat<f64> {
     }
 }
 
+/// Computes the column-wise mean vector of shape `[1 x p]`.
+pub fn column_means(x: &Mat<f64>) -> Mat<f64> {
+    let (n, p) = x.shape();
+    let inv_n = 1.0 / (n as f64);
+
+    Mat::from_fn(1, p, |_, j| {
+        let mut sum = 0.0;
+        for i in 0..n {
+            sum += x[(i, j)];
+        }
+        sum * inv_n
+    })
+}
+
+/// Computes the column-wise population variance vector of shape `[1 x p]`
+/// (the diagonal of the covariance matrix).
+pub fn column_variances(x: &Mat<f64>) -> Mat<f64> {
+    let (n, p) = x.shape();
+    let inv_n = 1.0 / (n as f64);
+    let means = column_means(x);
+
+    Mat::from_fn(1, p, |_, j| {
+        let mean_j = means[(0, j)];
+        let mut sq_sum = 0.0;
+        for i in 0..n {
+            let d = x[(i, j)] - mean_j;
+            sq_sum += d * d;
+        }
+        sq_sum * inv_n
+    })
+}
+
+/// Computes the full `[p x p]` population covariance matrix `(X_c^T * X_c) / n`.
+pub fn covariance_matrix(x: &Mat<f64>) -> Mat<f64> {
+    let (n, p) = x.shape();
+    let means = column_means(x);
+    let centered = Mat::from_fn(n, p, |i, j| x[(i, j)] - means[(0, j)]);
+
+    (centered.transpose() * &centered) * (1.0 / (n as f64))
+}
+
 #[cfg(test)]
 mod tests {
 
