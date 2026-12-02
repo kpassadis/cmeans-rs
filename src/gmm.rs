@@ -1,6 +1,6 @@
 use crate::serialization::mat_serde;
 use faer::linalg::solvers::DenseSolveCore;
-use faer::{Mat, zip};
+use faer::{Mat, RowRef, zip};
 use rand::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::f64::consts::PI;
@@ -140,6 +140,8 @@ impl Component {
         // `gamma_k.as_mat()` is a `[1 x n]` `MatRef`, so `[1 x n] * [n x p]` yields `Mat<f64>`
         self.mu = (gamma_k.as_mat() * x) * (1.0 / n_k);
     }
+
+    pub(crate) fn update(&mut self, gamma: RowRef<'_, f64>) {}
 }
 
 struct GaussianMixtureModel {
@@ -204,14 +206,14 @@ impl GaussianMixtureModel {
     /// The function returns a tuple. The first element of the tuple is a matrix that
     /// consists of the responsibility for each pattern per component. The second element
     /// of the tuple is the total log probability of obsering the whole dataset
-    /// and this should increase during the expectation maximization process and 
+    /// and this should increase during the expectation maximization process and
     /// can be used as a convergence criterion.
     ///
     /// Returns `(gamma, log_likelihood)` where:
     /// - `gamma` is a `[K x n]` matrix of posterior responsibilities (`gamma[(k, i)] = P(z_i = k | x_i)`),
     ///   with each column summing to `1.0`.
     /// - `log_likelihood` is the total marginal log-likelihood `sum_i ln P(x_i)`
-    /// 
+    ///
     pub(crate) fn e_step(&self, x: &Mat<f64>) -> (Mat<f64>, f64) {
         let n = x.nrows();
         let k = self.components.len();
@@ -249,6 +251,7 @@ impl GaussianMixtureModel {
             total_log_likelihood += log_denom;
 
             // Convert log-responsibility -> responsibility in [0, 1]
+            // The gamm return is the posterior responsibility.
             for c in 0..k {
                 gamma[(c, i)] = (gamma[(c, i)] - log_denom).exp();
             }
@@ -256,6 +259,12 @@ impl GaussianMixtureModel {
 
         (gamma, total_log_likelihood)
     }
+
+    /// The mu step is handed the posterior responsibility and
+    /// it uses it to update the parameters of each mixing component.
+    /// The gamma has shape [Kxn], in other words each row corresponds
+    /// to the responsibility of a single component across all the values.
+    pub(crate) fn mu_step(&mut self, gamma: &Mat<f64>) {}
 
     pub fn fit(x: &Mat<f64>, k: usize, reg_covar: f64, cov_type: CovarianceType) -> Self {
         let mut gmm = Self::init(x, k, reg_covar, cov_type);
