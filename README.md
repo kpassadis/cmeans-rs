@@ -134,3 +134,9 @@ println!("{:?}", model.get_members());
 - [ ] **Multi-Start Initializations (`n_init`)**: Implement multiple random restarts to systematically bypass suboptimal local minima, automatically selecting and returning the model instance that minimizes the objective function $P(U, Z, W)$.
 - [ ] **Unsupervised Internal Validation Metrics**: Add native support for label-free clustering evaluation metrics tailored for subspace structures (e.g., Weighted Silhouette Coefficient, Calinski-Harabasz Index, Davies-Bouldin Index).
 - [ ] **Feature Weight Entropy & Sparsity Diagnostics**: Implement entropy tracking for the weight vector $W$ to detect and prevent uniform dimension weight collapse or noise hyper-concentration.
+- [ ] **Parallelize `PossibilisticMeans::fit` (`rayon`)**: Update clusters independently in parallel via `clusters.par_iter_mut()` (`update_tau`, `update_gamma`, and `update_v`).
+- [ ] **Parallelize `SubspaceKMeans` Distance Calculations (`rayon`)**: Compute per-cluster weighted distance rows in parallel via `clusters.par_iter().map(...)`.
+- [ ] **Parallel Multi-Start Restarts (`n_init`)**: Run independent random initializations in parallel with `(0..n_init).into_par_iter().map(...)` and select the model with the best converged objective or log-likelihood[cite: 1].
+- [ ] **Complete `GaussianMixtureModel` Verification**: Add unit tests for monotonic log-likelihood, elliptical cluster recovery, high-dimensional diagonal stability, and Serde JSON round-trips.
+- [ ] **Wrap `kmedoids` (`FasterPAM`)**: Expose `KMedoids` behind an optional Cargo feature flag (`kmedoids`) with `predict_hard` and `get_members`[cite: 1].
+- [ ] **Implement Unified `Clusterer` Trait**: Layer a non-intrusive `Clusterer` trait (`fit` and `transform` returning `[n x c]` `faer::Mat<f64>`) across FCM, PCM, Subspace K-Means, GMM, and K-Medoids for `v0.4.0`[cite: 1].
