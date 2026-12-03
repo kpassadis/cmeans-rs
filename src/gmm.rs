@@ -1,6 +1,7 @@
 use crate::serialization::mat_serde;
 use faer::Mat;
 use faer::linalg::solvers::DenseSolveCore;
+use rand::distr::{Distribution, weighted::WeightedIndex};
 use rand::prelude::*;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -353,5 +354,141 @@ impl GaussianMixtureModel {
         }
 
         model
+    }
+
+    /// Computes the total marginal log-likelihood of the dataset `x` (`[n x p]`)
+    /// under the current Gaussian Mixture Model parameters:
+    ///
+    /// $$\mathcal{L}(\theta \mid X) = \sum_{i=1}^n \ln \left( \sum_{k=1}^K \pi_k \, \mathcal{N}(\mathbf{x}_i \mid \boldsymbol{\mu}_k, \boldsymbol{\Sigma}_k) \right)$$
+    ///
+    /// Unlike distortion-based models (`FuzzyMeans`, `PossibilisticMeans`, `SubspaceKMeans`)
+    /// that minimize a cost objective, EM maximizes this log-likelihood (so higher values
+    /// indicate a better fit, increasing monotonically across training iterations).
+    ///
+    /// # Arguments
+    /// - `x`: Input data matrix of shape `(n, p)`.
+    ///
+    /// # Returns
+    /// The total observed log-likelihood across all `n` samples.
+    pub fn objective(&self, x: &Mat<f64>) -> f64 {
+        assert!(
+            !self.components.is_empty(),
+            "Model must be fitted before calling objective()"
+        );
+        let (_gamma, log_likelihood) = self.e_step(x);
+        log_likelihood
+    }
+
+    /// Predicts hard component assignments (`0..k`) for each row in `x` (`[n x p]`)
+    /// by taking the component with maximum posterior responsibility.
+    pub fn predict_hard(&self, x: &Mat<f64>) -> Vec<usize> {
+        let (gamma, _) = self.e_step(x); // [k x n]
+        let (k, n) = gamma.shape();
+
+        (0..n)
+            .map(|i| {
+                let mut best_c = 0;
+                let mut best_val = f64::NEG_INFINITY;
+                for c in 0..k {
+                    let val = gamma[(c, i)];
+                    if val > best_val {
+                        best_val = val;
+                        best_c = c;
+                    }
+                }
+                best_c
+            })
+            .collect()
+    }
+
+    pub fn get_history(&self) -> &[f64] {
+        &self.history
+    }
+
+    pub fn get_members(&self, x: &Mat<f64>, cluster_id: usize) -> Vec<usize> {
+        assert!(
+            cluster_id < self.components.len(),
+            "cluster_id {} out of bounds for {} components",
+            cluster_id,
+            self.components.len()
+        );
+
+        self.predict_hard(x)
+            .into_iter()
+            .enumerate()
+            .filter_map(|(idx, cid)| if cid == cluster_id { Some(idx) } else { None })
+            .collect()
+    }
+
+    /// Generates `n_samples` synthetic data points from the learned mixture distribution.
+    ///
+    /// Returns `(samples, labels)` where:
+    /// - `samples` has shape `[n_samples x p]`,
+    /// - `labels` contains the generating component index `0..k` for each sample.
+    pub fn sample(&self, n_samples: usize) -> (Mat<f64>, Vec<usize>) {
+        assert!(
+            !self.components.is_empty(),
+            "Model must be fitted before sampling"
+        );
+        let p = self.components[0].mu.ncols();
+        let mut rng = rand::rng();
+
+        // 1. Build categorical sampler over component mixing weights `pi_k`
+        let weights: Vec<f64> = self.components.iter().map(|c| c.pi.max(0.0)).collect();
+        let cat_dist = WeightedIndex::new(&weights)
+            .expect("Component mixing weights must be non-negative and sum to > 0");
+
+        // Precompute Cholesky factors `L_k` (`Sigma_k = L_k * L_k^T`) for `Full` mode
+        let cholesky_factors: Vec<Option<Mat<f64>>> = self
+            .components
+            .iter()
+            .map(|comp| match self.cov_type {
+                CovarianceType::Diagonal => None,
+                CovarianceType::Full => {
+                    let llt = comp
+                        .sigma
+                        .llt(faer::Side::Lower)
+                        .expect("Component covariance must be positive definite");
+                    Some(llt.L().to_owned())
+                }
+            })
+            .collect();
+
+        let mut samples = Mat::<f64>::zeros(n_samples, p);
+        let mut labels = Vec::with_capacity(n_samples);
+
+        for i in 0..n_samples {
+            // Step 1: draw component k ~ Categorical(pi)
+            let k = cat_dist.sample(&mut rng);
+            labels.push(k);
+            let comp = &self.components[k];
+
+            // Step 2: draw standard normal noise z ~ N(0, I_p)
+            let z: Vec<f64> = (0..p)
+                .map(|_| crate::utils::sample_standard_normal(&mut rng))
+                .collect();
+
+            match self.cov_type {
+                CovarianceType::Diagonal => {
+                    for j in 0..p {
+                        let std_j = comp.sigma[(0, j)].sqrt();
+                        samples[(i, j)] = comp.mu[(0, j)] + std_j * z[j];
+                    }
+                }
+                CovarianceType::Full => {
+                    let l = cholesky_factors[k].as_ref().unwrap();
+                    // x = mu_k + z * L^T  =>  x_j = mu_kj + sum_{r <= j} L_{jr} * z_r
+                    for j in 0..p {
+                        let mut dot = 0.0;
+                        for r in 0..=j {
+                            dot += l[(j, r)] * z[r];
+                        }
+                        samples[(i, j)] = comp.mu[(0, j)] + dot;
+                    }
+                }
+            }
+        }
+
+        (samples, labels)
     }
 }

@@ -358,6 +358,12 @@ pub fn covariance_matrix(x: &Mat<f64>) -> Mat<f64> {
     (centered.transpose() * &centered) * (1.0 / (n as f64))
 }
 
+pub fn sample_standard_normal(rng: &mut impl rand::Rng) -> f64 {
+    let u1: f64 = rng.random::<f64>().max(f64::EPSILON);
+    let u2: f64 = rng.random::<f64>();
+    (-2.0 * u1.ln()).sqrt() * (2.0 * std::f64::consts::PI * u2).cos()
+}
+
 #[cfg(test)]
 mod tests {
 
