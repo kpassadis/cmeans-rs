@@ -1,7 +1,8 @@
 use crate::serialization::mat_serde;
+use faer::Mat;
 use faer::linalg::solvers::DenseSolveCore;
-use faer::{Mat, RowRef, zip};
 use rand::prelude::*;
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::f64::consts::PI;
 
@@ -131,22 +132,62 @@ impl Component {
 
     /// Updates `self.mu` (`[1 x p]`) from this component's `[1 x n]` posterior
     /// responsibility row `gamma_k` and the input data `x` (`[n x p]`).
-    pub(crate) fn update_mu(&mut self, gamma_k: faer::RowRef<'_, f64>, x: &Mat<f64>) {
+    /// The parameter gamma_k is a row of the responsibility matrix corresponds to
+    /// the responsibilities of this component his a row vector [1xn].
+    pub(crate) fn m_step(
+        &mut self,
+        gamma_k: faer::RowRef<'_, f64>,
+        x: &Mat<f64>,
+        cov_type: CovarianceType,
+        reg_covar: f64,
+    ) {
+        let (n, p) = x.shape();
         let n_k: f64 = gamma_k.sum();
+
         if n_k <= f64::EPSILON {
             return;
         }
 
-        // `gamma_k.as_mat()` is a `[1 x n]` `MatRef`, so `[1 x n] * [n x p]` yields `Mat<f64>`
-        self.mu = (gamma_k.as_mat() * x) * (1.0 / n_k);
-    }
+        let inv_nk = 1.0 / n_k;
 
-    pub(crate) fn update(&mut self, gamma: RowRef<'_, f64>) {}
+        // Update mixing weight (prior)
+        self.pi = n_k / (n as f64);
+
+        // Update mean vector: [1 x n] * [n x p] -> [1 x p]
+        self.mu = (gamma_k.as_mat() * x) * inv_nk;
+
+        // Update covariance matrix using the newly updated `self.mu`.
+        // If the covariance matrix is a diagonal then we compute a [1xp] row vector.
+        // If the covariance is full we compute a [pxp] vector.
+        let new_sigma = match cov_type {
+            //For each feature j
+            CovarianceType::Diagonal => Mat::from_fn(1, p, |_, j| {
+                //Take the mean value for the pth dimension of the
+                let mu_j = self.mu[(0, j)];
+                let mut weighted_sq = 0.0;
+                for i in 0..n {
+                    let diff = x[(i, j)] - mu_j;
+                    weighted_sq += gamma_k[i] * diff * diff;
+                }
+                weighted_sq * inv_nk
+            }),
+            CovarianceType::Full => {
+                let weighted_centered = Mat::from_fn(n, p, |i, j| {
+                    gamma_k[i].sqrt() * (x[(i, j)] - self.mu[(0, j)])
+                });
+                (weighted_centered.transpose() * &weighted_centered) * inv_nk
+            }
+        };
+
+        // 4. Apply `reg_covar` floor and refresh cached `precision` and `log_det`
+        self.set_covariance(new_sigma, cov_type, reg_covar);
+    }
 }
 
 struct GaussianMixtureModel {
     components: Vec<Component>,
     cov_type: CovarianceType,
+    history: Vec<f64>,
 }
 
 impl GaussianMixtureModel {
@@ -155,7 +196,13 @@ impl GaussianMixtureModel {
     /// 2. The mean vector mu of each component.
     /// 3. The covariance sigma of each component.
     ///
-    fn init(x: &Mat<f64>, k: usize, reg_covar: f64, cov_type: CovarianceType) -> Self {
+    fn init(
+        x: &Mat<f64>,
+        k: usize,
+        reg_covar: f64,
+        cov_type: CovarianceType,
+        history: Vec<f64>,
+    ) -> Self {
         let (n, p) = x.shape();
         assert!(k > 0 && k <= n, "k must be in 1..=n");
 
@@ -199,6 +246,7 @@ impl GaussianMixtureModel {
         GaussianMixtureModel {
             components,
             cov_type,
+            history,
         }
     }
 
@@ -264,11 +312,46 @@ impl GaussianMixtureModel {
     /// it uses it to update the parameters of each mixing component.
     /// The gamma has shape [Kxn], in other words each row corresponds
     /// to the responsibility of a single component across all the values.
-    pub(crate) fn mu_step(&mut self, gamma: &Mat<f64>) {}
+    /// The function
+    fn m_step(&mut self, gamma: &Mat<f64>, x: &Mat<f64>, reg_covar: f64) {
+        let cov_type = self.cov_type;
+        self.components
+            .par_iter_mut()
+            .enumerate()
+            .for_each(|(c, comp)| {
+                comp.m_step(gamma.row(c), x, cov_type, reg_covar);
+            });
+    }
 
-    pub fn fit(x: &Mat<f64>, k: usize, reg_covar: f64, cov_type: CovarianceType) -> Self {
-        let mut gmm = Self::init(x, k, reg_covar, cov_type);
+    pub fn fit(
+        k: usize,
+        cov_type: CovarianceType,
+        x: &Mat<f64>,
+        max_iter: usize,
+        tol: f64,
+        reg_covar: f64,
+    ) -> Self {
+        let (n, _p) = x.shape();
+        assert!(k > 0 && k <= n, "k must be in 1..=n");
+        let reg_covar = reg_covar.max(1e-12);
 
-        gmm
+        let history = Vec::with_capacity(max_iter);
+        let mut model = Self::init(x, k, reg_covar, cov_type, history);
+
+        let mut prev_ll = f64::NEG_INFINITY;
+
+        for _ in 0..max_iter {
+            let (gamma, log_likelihood) = model.e_step(x);
+            model.history.push(log_likelihood);
+
+            if (log_likelihood - prev_ll).abs() < tol {
+                break;
+            }
+            prev_ll = log_likelihood;
+
+            model.m_step(&gamma, x, reg_covar);
+        }
+
+        model
     }
 }
