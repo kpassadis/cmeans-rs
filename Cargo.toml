@@ -5,7 +5,7 @@ edition = "2024"
 authors = ["kostas passadis <kpassadis@gmail.com>"]
 description = "A high-performance Rust crate for soft clustering and subspace clustering algorithms (Fuzzy C-Means, Subspace K-Means)."
 license = "MIT"
-# repository = "https://github.com/kpassadis/cmeans-rs" # Uncomment and update this when you push to GitHub!
+repository = "https://github.com/kpassadis/cmeans-rs" 
 readme = "README.md"
 keywords = ["clustering", "machine-learning", "k-means", "fuzzy", "data-mining"]
 categories = ["algorithms", "science", "mathematics"]
@@ -15,6 +15,7 @@ faer = "0.23"
 rand = "0.9.2"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+rayon = "1.10"
 
 [dev-dependencies]
 csv = "1.3"
