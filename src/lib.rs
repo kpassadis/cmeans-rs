@@ -7,12 +7,14 @@ use std::{
 };
 
 pub mod gmm;
+pub mod interface;
 pub mod metrics;
 pub mod pcm;
 pub mod preprocessing;
 pub mod serialization;
 pub mod subspace;
 pub mod utils;
+pub use interface::{Clusterer, HyperParams, Param};
 
 use crate::metrics::ClusterMetrics;
 use crate::serialization::mat_serde;
@@ -36,7 +38,7 @@ struct Cluster {
 }
 
 /// Defines the strategy used to update cluster centers during the Expectation-Maximization loop.
-#[derive(Clone)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum UpdateMethod {
     /// Centers are updated sequentially, immediately after their corresponding memberships are updated.
     ImmediateCenterUpdate,
@@ -468,6 +470,31 @@ impl FuzzyMeans {
         });
 
         res
+    }
+
+    /// Computes the total Fuzzy C-Means objective function on `x`:
+    ///
+    /// $$J_m(U, V) = \sum_{k=1}^c \sum_{i=1}^n u_{ik}^m \, d_{ik}^2$$
+    pub fn objective(&self, x: &Mat<f64>) -> f64 {
+        assert!(
+            !self.clusters.is_empty(),
+            "FuzzyMeans must be fitted before calling objective()"
+        );
+        let m = self.clusters[0].m;
+        let u = self.predict_memberships(x); // [n x c]
+
+        self.clusters
+            .iter()
+            .enumerate()
+            .map(|(k, cl)| {
+                let dists = cl.distances(x, &self.g); // [n x 1]
+                let mut cluster_obj = 0.0;
+                for i in 0..x.nrows() {
+                    cluster_obj += u[(i, k)].powf(m) * dists[(i, 0)];
+                }
+                cluster_obj
+            })
+            .sum()
     }
 }
 

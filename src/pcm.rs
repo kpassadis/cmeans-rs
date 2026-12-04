@@ -315,4 +315,32 @@ impl PossibilisticMeans {
             .filter_map(|(i, c)| if c == cluster_idx { Some(i) } else { None })
             .collect()
     }
+
+    /// Computes the total Possibilistic C-Means objective function on `x`:
+    ///
+    /// $$J_m(T, V) = \sum_{k=1}^c \sum_{i=1}^n t_{ik}^m \, d_{ik}^2 + \sum_{k=1}^c \gamma_k \sum_{i=1}^n (1 - t_{ik})^m$$
+    pub fn objective(&self, x: &Mat<f64>) -> f64 {
+        assert!(
+            !self.clusters.is_empty(),
+            "PossibilisticMeans must be fitted before calling objective()"
+        );
+        let m = self.clusters[0].m;
+        let t = self.predict_typicalities(x); // [n x c]
+
+        self.clusters
+            .iter()
+            .enumerate()
+            .map(|(k, cl)| {
+                let dists = crate::metrics::sq_euclidean_distances(cl.v.row(0), x.as_ref());
+                let mut term1 = 0.0;
+                let mut term2 = 0.0;
+                for i in 0..x.nrows() {
+                    let tik = t[(i, k)];
+                    term1 += tik.powf(m) * dists[(i, 0)];
+                    term2 += (1.0 - tik).powf(m);
+                }
+                term1 + cl.gamma * term2
+            })
+            .sum()
+    }
 }

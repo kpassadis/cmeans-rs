@@ -185,7 +185,7 @@ impl Component {
     }
 }
 
-struct GaussianMixtureModel {
+pub struct GaussianMixtureModel {
     components: Vec<Component>,
     cov_type: CovarianceType,
     history: Vec<f64>,
@@ -458,12 +458,12 @@ impl GaussianMixtureModel {
         let mut labels = Vec::with_capacity(n_samples);
 
         for i in 0..n_samples {
-            // Step 1: draw component k ~ Categorical(pi)
+            // draw component k ~ Categorical(pi)
             let k = cat_dist.sample(&mut rng);
             labels.push(k);
             let comp = &self.components[k];
 
-            // Step 2: draw standard normal noise z ~ N(0, I_p)
+            // draw standard normal noise z ~ N(0, I_p)
             let z: Vec<f64> = (0..p)
                 .map(|_| crate::utils::sample_standard_normal(&mut rng))
                 .collect();

@@ -1,0 +1,166 @@
+use faer::Mat;
+use std::collections::HashMap;
+
+use crate::gmm::{CovarianceType, GaussianMixtureModel};
+use crate::pcm::PossibilisticMeans;
+use crate::subspace::SubspaceKMeans;
+use crate::{FuzzyMeans, UpdateMethod};
+
+/// Wrap all prossible types of hyper parameters in an enum
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Param {
+    Int(usize),
+    Float(f64),
+    UpdateMethod(UpdateMethod),
+    CovarianceType(CovarianceType),
+}
+
+impl From<usize> for Param {
+    fn from(value: usize) -> Self {
+        Param::Int(value)
+    }
+}
+
+impl From<UpdateMethod> for Param {
+    fn from(value: UpdateMethod) -> Self {
+        Param::UpdateMethod(value)
+    }
+}
+
+impl From<CovarianceType> for Param {
+    fn from(value: CovarianceType) -> Self {
+        Param::CovarianceType(value)
+    }
+}
+
+/// Helper function to get the value of a hyperparameter of usize
+fn get_usize(params: &HyperParams<'_>, key: &str, default: Option<usize>) -> usize {
+    match params.get(key) {
+        Some(Param::Int(v)) => *v,
+        Some(_) => panic!("Expected integer parameter for {key}"),
+        None => default.unwrap_or_else(|| panic!("Missing required parameter '{key}'")),
+    }
+}
+
+fn get_f64(params: &HyperParams<'_>, key: &str, default: Option<f64>) -> f64 {
+    match params.get(key) {
+        Some(Param::Float(v)) => *v,
+        Some(Param::Int(v)) => *v as f64,
+        Some(_) => panic!("Expected numeric parameter for '{key}'"),
+        None => default.unwrap_or_else(|| panic!("Missing required parameter '{key}'")),
+    }
+}
+
+pub type HyperParams<'a> = HashMap<&'a str, Param>;
+
+/// Common interface across all clustering algorithms
+pub trait Clusterer: Sized + Send + Sync {
+    /// Fit a new model
+    fn fit(x: &Mat<f64>, params: &HyperParams<'_>) -> Self;
+
+    /// Predict a hard cluster assignment for each pattern
+    fn predict_hard(&self, x: &Mat<f64>) -> Vec<usize>;
+
+    /// Evaluate the underlying algorithms objective function
+    fn objective(&self, x: &Mat<f64>) -> f64;
+
+    fn get_members(&self, x: &Mat<f64>, cluster_idx: usize) -> Vec<usize>;
+}
+
+// Concrete implementations
+
+impl Clusterer for FuzzyMeans {
+    fn fit(x: &Mat<f64>, params: &HyperParams<'_>) -> Self {
+        let c = get_usize(params, "c", None);
+        let m = get_f64(params, "m", Some(2.0));
+        let n_iter = get_usize(params, "n_iter", Some(100));
+        let method = match params.get("method") {
+            Some(Param::UpdateMethod(m)) => *m,
+            Some(_) => panic!("Expected UpdateMethod for 'method'"),
+            None => UpdateMethod::BatchCenterUpdate,
+        };
+        FuzzyMeans::fit(c, m, x, n_iter, method)
+    }
+
+    fn predict_hard(&self, x: &Mat<f64>) -> Vec<usize> {
+        self.predict_hard(x)
+    }
+
+    fn objective(&self, x: &Mat<f64>) -> f64 {
+        self.objective(x)
+    }
+
+    fn get_members(&self, x: &Mat<f64>, cluster_idx: usize) -> Vec<usize> {
+        self.get_members(x, cluster_idx)
+    }
+}
+
+impl Clusterer for PossibilisticMeans {
+    fn fit(x: &Mat<f64>, params: &HyperParams<'_>) -> Self {
+        let c = get_usize(params, "c", None);
+        let m = get_f64(params, "m", Some(2.0));
+        let n_iter = get_usize(params, "n_iter", Some(100));
+        PossibilisticMeans::fit(c, m, x, n_iter)
+    }
+
+    fn predict_hard(&self, x: &Mat<f64>) -> Vec<usize> {
+        self.predict_hard(x)
+    }
+
+    fn objective(&self, x: &Mat<f64>) -> f64 {
+        self.objective(x)
+    }
+
+    fn get_members(&self, x: &Mat<f64>, cluster_idx: usize) -> Vec<usize> {
+        self.get_members(x, cluster_idx)
+    }
+}
+
+impl Clusterer for SubspaceKMeans {
+    fn fit(x: &Mat<f64>, params: &HyperParams<'_>) -> Self {
+        let c = get_usize(params, "c", None);
+        let alpha = get_f64(params, "alpha", Some(2.0));
+        let epsilon = get_f64(params, "epsilon", Some(1e-6));
+        let n_iter = get_usize(params, "n_iter", Some(100));
+        SubspaceKMeans::fit(c, alpha, epsilon, x, n_iter)
+    }
+
+    fn predict_hard(&self, x: &Mat<f64>) -> Vec<usize> {
+        self.predict_hard(x)
+    }
+
+    fn objective(&self, x: &Mat<f64>) -> f64 {
+        self.objective(x)
+    }
+
+    fn get_members(&self, x: &Mat<f64>, cluster_idx: usize) -> Vec<usize> {
+        self.get_members(x, cluster_idx)
+    }
+}
+
+impl Clusterer for GaussianMixtureModel {
+    fn fit(x: &Mat<f64>, params: &HyperParams<'_>) -> Self {
+        let c = get_usize(params, "c", None);
+        let cov_type = match params.get("cov_type") {
+            Some(Param::CovarianceType(ct)) => *ct,
+            Some(_) => panic!("Expected CovarianceType for 'cov_type'"),
+            None => CovarianceType::Diagonal,
+        };
+        let n_iter = get_usize(params, "n_iter", Some(100));
+        let tol = get_f64(params, "tol", Some(1e-4));
+        let reg_covar = get_f64(params, "reg_covar", Some(1e-6));
+        GaussianMixtureModel::fit(c, cov_type, x, n_iter, tol, reg_covar)
+    }
+
+    fn predict_hard(&self, x: &Mat<f64>) -> Vec<usize> {
+        self.predict_hard(x)
+    }
+
+    fn objective(&self, x: &Mat<f64>) -> f64 {
+        self.objective(x)
+    }
+
+    fn get_members(&self, x: &Mat<f64>, cluster_idx: usize) -> Vec<usize> {
+        self.get_members(x, cluster_idx)
+    }
+}
