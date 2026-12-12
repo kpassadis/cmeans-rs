@@ -66,6 +66,27 @@ pub trait Clusterer: Sized + Send + Sync {
 
     fn get_members(&self, x: &Mat<f64>, cluster_idx: usize) -> Vec<usize>;
 
+    /// Predicts class membership indices (`ClassLabel -> sorted row indices`) on `x`
+    /// using a previously inferred `cluster_labels` mapping (`cluster_idx -> ClassLabel`).
+    ///
+    /// If multiple clusters map to the same class label, their member indices are merged
+    /// and kept sorted. Samples assigned to unmapped clusters are omitted.
+    fn predict_classes(
+        &self,
+        x: &Mat<f64>,
+        cluster_labels: &HashMap<usize, String>,
+    ) -> HashMap<String, Vec<usize>> {
+        let mut class_members: HashMap<String, Vec<usize>> = HashMap::new();
+
+        for (idx, cluster_idx) in self.predict_hard(x).into_iter().enumerate() {
+            if let Some(label) = cluster_labels.get(&cluster_idx) {
+                class_members.entry(label.clone()).or_default().push(idx);
+            }
+        }
+
+        class_members
+    }
+
     /// Infers a mapping from discovered cluster indices (`0..c`) to ground-truth class labels
     /// by maximizing hard-cluster cosine similarity against `class_labels`.
     ///
