@@ -65,6 +65,43 @@ pub trait Clusterer: Sized + Send + Sync {
     fn objective(&self, x: &Mat<f64>) -> f64;
 
     fn get_members(&self, x: &Mat<f64>, cluster_idx: usize) -> Vec<usize>;
+
+    /// Infers a mapping from discovered cluster indices (`0..c`) to ground-truth class labels
+    /// by maximizing hard-cluster cosine similarity against `class_labels`.
+    ///
+    /// # Arguments
+    /// - `x`: Input data matrix of shape `(n, p)` (typically the training matrix).
+    /// - `class_labels`: Map from class name to sorted sample row indices belonging to that class.
+    ///
+    /// # Returns
+    /// A `HashMap<usize, String>` mapping each populated cluster index to its best-matching class label.
+    fn infer_classes(
+        &self,
+        x: &Mat<f64>,
+        class_labels: &HashMap<String, Vec<usize>>,
+    ) -> HashMap<usize, String> {
+        let mut cluster_members: HashMap<usize, Vec<usize>> = HashMap::new();
+        for (idx, cluster_idx) in self.predict_hard(x).into_iter().enumerate() {
+            cluster_members.entry(cluster_idx).or_default().push(idx);
+        }
+
+        cluster_members
+            .into_iter()
+            .filter_map(|(cluster_idx, cluster_indexes)| {
+                class_labels
+                    .iter()
+                    .map(|(class_label, class_indexes)| {
+                        let sim = crate::metrics::hard_cluster_cosine_similarity(
+                            &cluster_indexes,
+                            class_indexes,
+                        );
+                        (sim, class_label)
+                    })
+                    .max_by(|(sim_a, _), (sim_b, _)| sim_a.total_cmp(sim_b))
+                    .map(|(_, best_label)| (cluster_idx, best_label.clone()))
+            })
+            .collect()
+    }
 }
 
 // Concrete implementations

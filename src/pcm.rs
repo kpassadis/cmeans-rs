@@ -1,13 +1,8 @@
 use crate::utils::{self};
 use faer::{Mat, RowRef, unzip, zip};
-use rand::prelude::*;
 use serde::{Deserialize, Serialize};
-use std::{
-    collections::HashMap,
-    thread::{self, ScopedJoinHandle},
-};
 
-use crate::metrics::{self, ClusterMetrics};
+use crate::metrics::{self};
 use crate::serialization::mat_serde;
 
 /// Represents a single possibilistic cluster within the Possibilistic C-Means model.

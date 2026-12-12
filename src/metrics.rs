@@ -25,7 +25,48 @@ pub(crate) fn weighted_sq_distances(
     })
 }
 
-pub(crate) fn sq_euclidean_distances(v: RowRef<'_, f64>, x: MatRef<'_, f64>) -> Mat<f64> {
+/// Computes the squared Euclidean distances between a reference row vector `v`
+/// and each row of the data matrix `x`.
+///
+/// For each row $i \in \{0, \dots, n - 1\}$, this function evaluates:
+///
+/// $$d_i^2 = \sum_{j=0}^{p-1} (x_{ij} - v_j)^2$$
+///
+/// # Arguments
+///
+/// - `v`: Reference row vector of shape `[1 x p]`.
+/// - `x`: Data matrix of shape `[n x p]`.
+///
+/// # Returns
+///
+/// A column vector (`Mat<f64>`) of shape `[n x 1]` containing the squared Euclidean
+/// distance from `v` to each row of `x`.
+///
+/// # Panics
+///
+/// Panics if `v.ncols() != x.ncols()`.
+///
+/// # Examples
+///
+/// ```
+/// use cmeans::metrics::sq_euclidean_distances;
+/// use faer::mat;
+///
+/// let v = mat![[1.0, 2.0]];
+/// let x = mat![
+///     [1.0, 2.0],
+///     [4.0, 6.0],
+///     [0.0, 0.0],
+/// ];
+///
+/// let dists = sq_euclidean_distances(v.row(0), x.as_ref());
+///
+/// assert_eq!(dists.shape(), (3, 1));
+/// assert!((dists[(0, 0)] - 0.0).abs() < 1e-12);
+/// assert!((dists[(1, 0)] - 25.0).abs() < 1e-12);
+/// assert!((dists[(2, 0)] - 5.0).abs() < 1e-12);
+/// ```
+pub fn sq_euclidean_distances(v: RowRef<'_, f64>, x: MatRef<'_, f64>) -> Mat<f64> {
     let p = v.ncols();
     assert_eq!(x.ncols(), p);
 
