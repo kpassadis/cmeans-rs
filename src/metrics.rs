@@ -135,6 +135,9 @@ pub fn soft_cluster_cosine_matrix(u_a: MatRef<'_, f64>, u_b: MatRef<'_, f64>) ->
     })
 }
 
+/// Classification metrics.
+pub mod classification {}
+
 pub trait ClusterMetrics {
     fn partition_coefficient(u: &Mat<f64>) -> f64;
     fn entropy_coefficient(u: &Mat<f64>) -> f64;
