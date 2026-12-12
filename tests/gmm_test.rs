@@ -1,3 +1,4 @@
+use cmeans::Clusterer;
 use cmeans::gmm::{CovarianceType, GaussianMixtureModel};
 use std::collections::HashMap;
 mod common;

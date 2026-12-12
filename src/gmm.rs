@@ -492,47 +492,4 @@ impl GaussianMixtureModel {
 
         (samples, labels)
     }
-
-    pub fn infer_classes(
-        &self,
-        x: &Mat<f64>,
-        class_labels: &HashMap<String, Vec<usize>>,
-    ) -> HashMap<usize, String> {
-        let memberships = self.predict_hard(x);
-        let memberships = memberships.into_iter().enumerate().fold(
-            HashMap::<usize, Vec<usize>>::new(),
-            |mut acc, (idx, cluster_idx)| {
-                if acc.get(&cluster_idx).is_some() {
-                    acc.get_mut(&cluster_idx).unwrap().push(idx);
-                } else {
-                    acc.insert(cluster_idx, vec![idx]);
-                }
-
-                acc
-            },
-        );
-
-        let mut cluster_labels: HashMap<usize, String> = HashMap::new();
-        for (cluster_label, cluster_indexes) in &memberships {
-            if cluster_labels.contains_key(&cluster_label) {
-                continue;
-            } else {
-                let mut max_similarity = 0.0;
-                let mut max_class_label = String::default();
-                for (class_label, class_indexes) in class_labels {
-                    let similarity = crate::metrics::hard_cluster_cosine_similarity(
-                        &cluster_indexes,
-                        &class_indexes,
-                    );
-                    if similarity > max_similarity {
-                        max_similarity = similarity;
-                        max_class_label = class_label.clone();
-                    }
-                }
-                cluster_labels.insert(*cluster_label, max_class_label);
-            }
-        }
-
-        cluster_labels
-    }
 }
