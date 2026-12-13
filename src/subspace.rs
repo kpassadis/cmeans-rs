@@ -73,6 +73,40 @@ impl SubspaceKMeans {
             .expect("model has not been initialized")
     }
 
+    /// Computes soft cluster affinities of shape `(n, c)` from subspace-weighted
+    /// squared distances via row-normalized RBF softmax:
+    /// `p[i, k] = exp(-d[k, i]) / sum_l exp(-d[l, i])`.
+    pub fn predict_proba(&self, x: &Mat<f64>) -> Mat<f64> {
+        let weights = self.get_weights();
+        let dists = self.weighted_distances(x, weights); // [c x n]
+        let (c, n) = dists.shape();
+
+        let mut probs = Mat::<f64>::zeros(n, c);
+        for i in 0..n {
+            // Log-sum-exp shift for numerical stability on large distances
+            let mut max_neg_d = f64::NEG_INFINITY;
+            for k in 0..c {
+                let neg_d = -dists[(k, i)];
+                if neg_d > max_neg_d {
+                    max_neg_d = neg_d;
+                }
+            }
+
+            let mut sum_exp = 0.0;
+            for k in 0..c {
+                let e = (-dists[(k, i)] - max_neg_d).exp();
+                probs[(i, k)] = e;
+                sum_exp += e;
+            }
+
+            let inv_sum = 1.0 / sum_exp;
+            for k in 0..c {
+                probs[(i, k)] *= inv_sum;
+            }
+        }
+        probs
+    }
+
     /// Returns a reference to an index vector where each position of the vector is assigned a discrete value in the set {0,...c-1}
     pub fn get_cluster_members(&self) -> &[usize] {
         self.members
@@ -237,7 +271,7 @@ impl SubspaceKMeans {
     ///
     /// - `x`: Input data matrix of shape `(n, p)`.
     ///
-    /// # Panics    
+    /// # Panics
     ///
     /// Panics if the model has not been initialized.
     fn update_weights(&mut self, x: &Mat<f64>) {

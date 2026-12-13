@@ -32,4 +32,8 @@ fn test_gmm_on_iris() {
     println!("{:?}", memberships);
     println!("{:?}", groups);
     println!("{:?}", class_assignment);
+
+    let predictions = gmm.predict_class_probas(&x, &class_assignment);
+
+    println!("{:?}", predictions);
 }

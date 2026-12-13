@@ -380,6 +380,11 @@ impl GaussianMixtureModel {
         log_likelihood
     }
 
+    pub fn predict_proba(&self, x: &Mat<f64>) -> Mat<f64> {
+        let (gamma, _) = self.e_step(x); // [k x n]
+        gamma.transpose().to_owned() // [n x k]
+    }
+
     /// Predicts hard component assignments (`0..k`) for each row in `x` (`[n x p]`)
     /// by taking the component with maximum posterior responsibility.
     pub fn predict_hard(&self, x: &Mat<f64>) -> Vec<usize> {

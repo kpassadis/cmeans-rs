@@ -66,11 +66,38 @@ pub trait Clusterer: Sized + Send + Sync {
 
     fn get_members(&self, x: &Mat<f64>, cluster_idx: usize) -> Vec<usize>;
 
-    /// Predicts class membership indices (`ClassLabel -> sorted row indices`) on `x`
+    /// Computes soft cluster affinities or posterior probabilities for each row in `x`.
+    ///
+    /// Projects the input data matrix `x` of shape `(n, p)` into an `(n, c)` matrix of
+    /// continuous cluster representations, where `n` is the number of samples, `p` is the
+    /// number of input features, and `c` is the number of clusters.
+    ///
+    /// # Representation by Algorithm
+    /// - **`GaussianMixtureModel`**: Posterior component responsibilities $\gamma_{ik} = P(z_i = k \mid \mathbf{x}_i)$,
+    ///   with rows summing to `1.0`.
+    /// - **`FuzzyMeans`**: Normalized fuzzy partition memberships $u_{ik} \in [0, 1]$,
+    ///   with rows summing to `1.0`.
+    /// - **`PossibilisticMeans`**: Unnormalized possibilistic typicalities $t_{ik} \in (0, 1]$
+    ///   evaluated independently per cluster (rows do not necessarily sum to `1.0`, allowing
+    ///   outliers to receive near-zero scores across all columns).
+    /// - **`SubspaceKMeans`**: Row-normalized softmax RBF affinities computed from the
+    ///   subspace-weighted squared Euclidean distances, with rows summing to `1.0`.
+    ///
+    /// Across all implementations, higher values indicate stronger affinity to a cluster,
+    /// ensuring that `argmax` across each row agrees with [`Clusterer::predict_hard`].
+    ///
+    /// # Arguments
+    /// - `x`: Input data matrix of shape `(n, p)`.
+    ///
+    /// # Returns
+    /// A [`Mat<f64>`] of shape `(n, c)` containing continuous cluster affinities for each sample.
+    fn predict_proba(&self, x: &Mat<f64>) -> Mat<f64>;
+
+    /// Predicts crisp class assignments (`ClassLabel -> sorted row indices`) on `x`
     /// using a previously inferred `cluster_labels` mapping (`cluster_idx -> ClassLabel`).
     ///
-    /// If multiple clusters map to the same class label, their member indices are merged
-    /// and kept sorted. Samples assigned to unmapped clusters are omitted.
+    /// If multiple clusters map to the same class label, their sample indices are merged
+    /// in ascending order.
     fn predict_classes(
         &self,
         x: &Mat<f64>,
@@ -85,6 +112,36 @@ pub trait Clusterer: Sized + Send + Sync {
         }
 
         class_members
+    }
+
+    /// Predicts per-class soft affinity/probability vectors (`ClassLabel -> Vec<f64>`) on `x`.
+    ///
+    /// Every entry in the returned map has length `n = x.nrows()`, where `map[label][i]`
+    /// is the summed affinity/probability for sample `i` across all clusters mapped to `label`.
+    fn predict_class_probas(
+        &self,
+        x: &Mat<f64>,
+        cluster_labels: &HashMap<usize, String>,
+    ) -> HashMap<String, Vec<f64>> {
+        let probs = self.predict_proba(x); // [n x c]
+        let n = probs.nrows();
+
+        // Pre-allocate a length-`n` vector for every unique class label in `cluster_labels`
+        let mut class_probas: HashMap<String, Vec<f64>> = cluster_labels
+            .values()
+            .map(|label| (label.clone(), vec![0.0; n]))
+            .collect();
+
+        // Accumulate probabilities per sample `i` (summing across clusters if many-to-one)
+        for (&cluster_idx, label) in cluster_labels {
+            if let Some(scores) = class_probas.get_mut(label) {
+                for i in 0..n {
+                    scores[i] += probs[(i, cluster_idx)];
+                }
+            }
+        }
+
+        class_probas
     }
 
     /// Infers a mapping from discovered cluster indices (`0..c`) to ground-truth class labels
@@ -144,6 +201,10 @@ impl Clusterer for FuzzyMeans {
         self.predict_hard(x)
     }
 
+    fn predict_proba(&self, x: &Mat<f64>) -> Mat<f64> {
+        self.predict_memberships(x)
+    }
+
     fn objective(&self, x: &Mat<f64>) -> f64 {
         self.objective(x)
     }
@@ -163,6 +224,10 @@ impl Clusterer for PossibilisticMeans {
 
     fn predict_hard(&self, x: &Mat<f64>) -> Vec<usize> {
         self.predict_hard(x)
+    }
+
+    fn predict_proba(&self, x: &Mat<f64>) -> Mat<f64> {
+        self.predict_typicalities(x)
     }
 
     fn objective(&self, x: &Mat<f64>) -> f64 {
@@ -187,6 +252,10 @@ impl Clusterer for SubspaceKMeans {
         self.predict_hard(x)
     }
 
+    fn predict_proba(&self, x: &Mat<f64>) -> Mat<f64> {
+        self.predict_proba(x)
+    }
+
     fn objective(&self, x: &Mat<f64>) -> f64 {
         self.objective(x)
     }
@@ -208,6 +277,10 @@ impl Clusterer for GaussianMixtureModel {
         let tol = get_f64(params, "tol", Some(1e-4));
         let reg_covar = get_f64(params, "reg_covar", Some(1e-6));
         GaussianMixtureModel::fit(c, cov_type, x, n_iter, tol, reg_covar)
+    }
+
+    fn predict_proba(&self, x: &Mat<f64>) -> Mat<f64> {
+        self.predict_proba(x)
     }
 
     fn predict_hard(&self, x: &Mat<f64>) -> Vec<usize> {
