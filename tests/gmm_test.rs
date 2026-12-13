@@ -33,7 +33,10 @@ fn test_gmm_on_iris() {
     println!("{:?}", groups);
     println!("{:?}", class_assignment);
 
-    let predictions = gmm.predict_class_probas(&x, &class_assignment);
+    let predictions = gmm.predict_classes(&x, &class_assignment);
 
-    println!("{:?}", predictions);
+    let conf_mat = cmeans::metrics::classification::confusion_matrix(&groups, &predictions);
+    let acc = cmeans::metrics::classification::accuracy(&conf_mat);
+    println!("{:?}", conf_mat);
+    println!("Accuracy: {acc}");
 }

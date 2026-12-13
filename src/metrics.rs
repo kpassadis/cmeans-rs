@@ -136,7 +136,112 @@ pub fn soft_cluster_cosine_matrix(u_a: MatRef<'_, f64>, u_b: MatRef<'_, f64>) ->
 }
 
 /// Classification metrics.
-pub mod classification {}
+pub mod classification {
+    use std::collections::{BTreeSet, HashMap};
+
+    /// Computes a confusion matrix from ground-truth and predicted class index maps
+    /// (`ClassLabel -> sorted sample indices`).
+    ///
+    /// Keys in the returned map are `(actual_label, predicted_label)` pairs, and values
+    /// are the number of samples belonging to `actual_label` that were predicted as `predicted_label`.
+    pub fn confusion_matrix(
+        actual: &HashMap<String, Vec<usize>>,
+        predictions: &HashMap<String, Vec<usize>>,
+    ) -> HashMap<(String, String), usize> {
+        // Collect the union of all class labels so missing predicted classes still appear as 0s
+        let all_labels: BTreeSet<&String> = actual.keys().chain(predictions.keys()).collect();
+        let mut matrix = HashMap::with_capacity(all_labels.len() * all_labels.len());
+
+        for y_label in &all_labels {
+            let true_indices = actual.get(*y_label).map(Vec::as_slice).unwrap_or(&[]);
+            for yhat_label in &all_labels {
+                let pred_indices = predictions
+                    .get(*yhat_label)
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[]);
+                let overlap = sorted_intersection_count(true_indices, pred_indices);
+                matrix.insert(((*y_label).clone(), (*yhat_label).clone()), overlap);
+            }
+        }
+
+        matrix
+    }
+
+    /// Counts common elements between two sorted `usize` slices in `O(n + m)` time.
+    fn sorted_intersection_count(a: &[usize], b: &[usize]) -> usize {
+        let (mut i, mut j, mut count) = (0, 0, 0);
+        while i < a.len() && j < b.len() {
+            match a[i].cmp(&b[j]) {
+                std::cmp::Ordering::Equal => {
+                    count += 1;
+                    i += 1;
+                    j += 1;
+                }
+                std::cmp::Ordering::Less => i += 1,
+                std::cmp::Ordering::Greater => j += 1,
+            }
+        }
+        count
+    }
+
+    /// Overall classification accuracy: `(sum of diagonal counts) / (total samples)`.
+    /// Returns `0.0` if the confusion matrix is empty.
+    pub fn accuracy(conf_mat: &HashMap<(String, String), usize>) -> f64 {
+        let mut total = 0usize;
+        let correct: usize = conf_mat
+            .iter()
+            .map(|((actual, pred), &count)| {
+                total += count;
+                if actual == pred { count } else { 0 }
+            })
+            .sum();
+
+        if total == 0 {
+            0.0
+        } else {
+            correct as f64 / total as f64
+        }
+    }
+
+    pub fn classification_report(
+        conf_mat: &HashMap<(String, String), usize>,
+    ) -> HashMap<String, (f64, f64, f64)> {
+        let labels: BTreeSet<&String> = conf_mat.keys().flat_map(|(a, p)| [a, p]).collect();
+
+        labels
+            .into_iter()
+            .map(|label| {
+                let tp = *conf_mat.get(&(label.clone(), label.clone())).unwrap_or(&0) as f64;
+                let row_sum: usize = conf_mat
+                    .iter()
+                    .filter_map(|((actual, _), &v)| (actual == label).then_some(v))
+                    .sum();
+                let col_sum: usize = conf_mat
+                    .iter()
+                    .filter_map(|((_, pred), &v)| (pred == label).then_some(v))
+                    .sum();
+
+                let precision = if col_sum == 0 {
+                    0.0
+                } else {
+                    tp / col_sum as f64
+                };
+                let recall = if row_sum == 0 {
+                    0.0
+                } else {
+                    tp / row_sum as f64
+                };
+                let f1 = if precision + recall == 0.0 {
+                    0.0
+                } else {
+                    2.0 * precision * recall / (precision + recall)
+                };
+
+                (label.clone(), (precision, recall, f1))
+            })
+            .collect()
+    }
+}
 
 pub trait ClusterMetrics {
     fn partition_coefficient(u: &Mat<f64>) -> f64;
