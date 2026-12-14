@@ -5,6 +5,15 @@ use std::collections::HashMap;
 /// inner loop over rows aligns with faer's column-major memory layout and enables LLVM auto-vectorization
 /// # Returns
 /// A column matrix of shape `[n x 1]` containing the distances.
+/// # Arguments:
+/// - `v`: A reference to a row vector of dimension [1xp], where p is the dimensionality of the input
+/// - `x`: A reference to a matrix of shape [nxp], where n is the number of patterns (rows) and p is the dimensionality of the problem (number of columns)
+/// - `g`: A reference to a row vector of shape [1xp]
+///
+/// # Returns
+///
+/// A matrix of shape [nx1], which represents the squared distance of each pattern from the cluster center
+///  
 pub(crate) fn weighted_sq_distances(
     v: RowRef<'_, f64>,
     x: MatRef<'_, f64>,
@@ -241,6 +250,39 @@ pub mod classification {
             })
             .collect()
     }
+}
+
+pub mod clustering {
+
+    use faer::{Mat, MatRef, RowRef};
+
+    /// # Arguments
+    /// - `cluster_center`: The center of a cluster a row matrix [1xp]
+    /// - `x`: A reference to a matrix matrix of shape [nxp]  
+    /// - `weights`: A reference to a row of weights. In the case of hard clusters the values should be ones and zeros (corresponding to the indexes of the patterns that have been assigned to a specific cluster and zero otherwise).
+    ///    In the case of soft clustering the memberships or typicalities for the PCM.
+    ///
+    /// # Returns
+    ///
+    /// A matrix of shape [nx1], which represents the squared distance of each pattern from the cluster center
+    pub(crate) fn scatter(
+        cluster_center: RowRef<'_, f64>,
+        x: MatRef<'_, f64>,
+        weights: RowRef<'_, f64>,
+    ) -> f64 {
+        let n = weights.sum();
+        let p = x.ncols();
+        //The weighted input matrix. Multiply all columns a pattern x_i by the weight which
+        let x = Mat::from_fn(x.nrows(), 0, |i, _| {
+            let mut distance = 0.0;
+            for j in 0..p {
+                distance += x[(i, j)] - cluster_center[j];
+            }
+            distance * weights[i]
+        });
+        if n > 0.0 { x.sum() / n } else { 0.0 }
+    }
+    
 }
 
 pub trait ClusterMetrics {
