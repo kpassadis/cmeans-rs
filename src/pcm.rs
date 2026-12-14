@@ -10,11 +10,11 @@ use crate::serialization::mat_serde;
 /// A cluster maintains its centroid and a membership matrix that tracks
 /// how strongly each data point in the training set belongs to it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct Cluster {
+pub(crate) struct Cluster {
     /// The cluster center. A matrix of dimensions `[1 x p]` (a row vector), where `p` is
     /// the dimensionality of the input space.
     #[serde(with = "mat_serde")]
-    v: Mat<f64>,
+    pub(crate) v: Mat<f64>,
     /// The typicality column-vector. Dimensions `[n x 1]`, where `n` is the number of data points.
     /// Each value represents the degree of compatibility of the corresponding point to this cluster.
     /// Typicality differs from membership in that it is an unnormalized score indicating the possibility
@@ -175,7 +175,7 @@ impl Cluster {
 
 #[derive(Serialize, Deserialize)]
 pub struct PossibilisticMeans {
-    clusters: Vec<Cluster>,
+    pub(crate) clusters: Vec<Cluster>,
     history: Vec<f64>,
 }
 

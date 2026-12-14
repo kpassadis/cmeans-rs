@@ -5,7 +5,6 @@ use rand::distr::{Distribution, weighted::WeightedIndex};
 use rand::prelude::*;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 use std::f64::consts::PI;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -187,7 +186,7 @@ impl Component {
 }
 
 pub struct GaussianMixtureModel {
-    components: Vec<Component>,
+    pub(crate) components: Vec<Component>,
     cov_type: CovarianceType,
     history: Vec<f64>,
 }

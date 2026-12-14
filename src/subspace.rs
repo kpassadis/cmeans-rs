@@ -28,7 +28,7 @@ pub struct SubspaceKMeans {
     #[serde(with = "option_mat_serde")]
     weights: Option<Mat<f64>>,
     #[serde(with = "option_mat_serde")]
-    centers: Option<Mat<f64>>,
+    pub(crate) centers: Option<Mat<f64>>,
     members: Option<Vec<usize>>,
     progress: Vec<f64>,
 }

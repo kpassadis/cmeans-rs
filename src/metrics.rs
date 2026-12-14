@@ -256,6 +256,8 @@ pub mod clustering {
 
     use faer::{Mat, MatRef, RowRef};
 
+    use crate::Clusterer;
+
     /// # Arguments
     /// - `cluster_center`: The center of a cluster a row matrix [1xp]
     /// - `x`: A reference to a matrix matrix of shape [nxp]  
@@ -265,6 +267,7 @@ pub mod clustering {
     /// # Returns
     ///
     /// A matrix of shape [nx1], which represents the squared distance of each pattern from the cluster center
+    ///
     pub(crate) fn scatter(
         cluster_center: RowRef<'_, f64>,
         x: MatRef<'_, f64>,
@@ -280,9 +283,33 @@ pub mod clustering {
             }
             distance * weights[i]
         });
-        if n > 0.0 { x.sum() / n } else { 0.0 }
+        if n > 0.0 { (x.sum() / n).sqrt() } else { 0.0 }
     }
-    
+
+    /// Measures the separation between two cluster centers.
+    ///
+    /// # Arguments
+    ///
+    /// `c1`: The center of cluster c1, a row vector of dimensions [1xp]
+    /// `c2`: The center of cluster c2, a row vector of dimensions [1xp]
+    ///
+    /// # Returns
+    ///
+    /// A single number that is a measure the
+    pub(crate) fn separation(c1: RowRef<'_, f64>, c2: RowRef<'_, f64>) -> f64 {
+        let mut distance = 0.0;
+        assert_eq!(c1.ncols(), c2.ncols());
+
+        for i in 0..c1.ncols() {
+            distance += (c1[i] - c2[i]).powf(2.0);
+        }
+
+        distance.sqrt()
+    }
+
+    pub fn davies_bouldin_index(model: &impl Clusterer) -> f64 {
+        0.0
+    }
 }
 
 pub trait ClusterMetrics {

@@ -64,6 +64,22 @@ pub trait Clusterer: Sized + Send + Sync {
     /// Evaluate the underlying algorithms objective function
     fn objective(&self, x: &Mat<f64>) -> f64;
 
+    /// Returns an `[n x 1]` column vector representing how strongly each sample in `x`
+    /// belongs to `cluster_idx`:
+    /// - Soft/probabilistic models (`FuzzyMeans`, `PossibilisticMeans`, `GaussianMixtureModel`):
+    ///   memberships, typicalities, or posterior responsibilities in `[0.0, 1.0]`.
+    /// - Hard clustering models (`SubspaceKMeans`): binary indicator `1.0` if assigned to
+    ///   `cluster_idx`, else `0.0`.
+    fn get_weights(&self, x: &Mat<f64>, cluster_idx: usize) -> Mat<f64> {
+        let probs = self.predict_proba(x);
+        assert!(
+            cluster_idx < probs.ncols(),
+            "cluster_idx ({cluster_idx}) out of bounds for {} clusters",
+            probs.ncols()
+        );
+        Mat::from_fn(probs.nrows(), 1, |i, _| probs[(i, cluster_idx)])
+    }
+
     fn get_members(&self, x: &Mat<f64>, cluster_idx: usize) -> Vec<usize>;
 
     /// Computes soft cluster affinities or posterior probabilities for each row in `x`.
@@ -180,6 +196,10 @@ pub trait Clusterer: Sized + Send + Sync {
             })
             .collect()
     }
+
+    /// Returns a vector of length `c` containing the learned cluster centers,
+    /// where each center is a `[1 x p]` row matrix (`Mat<f64>`).
+    fn get_clusters(&self) -> Vec<Mat<f64>>;
 }
 
 // Concrete implementations
@@ -212,6 +232,10 @@ impl Clusterer for FuzzyMeans {
     fn get_members(&self, x: &Mat<f64>, cluster_idx: usize) -> Vec<usize> {
         self.get_members(x, cluster_idx)
     }
+
+    fn get_clusters(&self) -> Vec<Mat<f64>> {
+        self.clusters.iter().map(|cl| cl.v.clone()).collect()
+    }
 }
 
 impl Clusterer for PossibilisticMeans {
@@ -237,6 +261,10 @@ impl Clusterer for PossibilisticMeans {
     fn get_members(&self, x: &Mat<f64>, cluster_idx: usize) -> Vec<usize> {
         self.get_members(x, cluster_idx)
     }
+
+    fn get_clusters(&self) -> Vec<Mat<f64>> {
+        self.clusters.iter().map(|cl| cl.v.clone()).collect()
+    }
 }
 
 impl Clusterer for SubspaceKMeans {
@@ -260,8 +288,36 @@ impl Clusterer for SubspaceKMeans {
         self.objective(x)
     }
 
+    fn get_weights(&self, x: &Mat<f64>, cluster_idx: usize) -> Mat<f64> {
+        let c = self.get_centers().nrows();
+        assert!(
+            cluster_idx < c,
+            "cluster_idx ({cluster_idx}) out of bounds for {c} clusters"
+        );
+        let assignments = self.predict_hard(x);
+        Mat::from_fn(assignments.len(), 1, |i, _| {
+            if assignments[i] == cluster_idx {
+                1.0
+            } else {
+                0.0
+            }
+        })
+    }
+
     fn get_members(&self, x: &Mat<f64>, cluster_idx: usize) -> Vec<usize> {
         self.get_members(x, cluster_idx)
+    }
+
+    fn get_clusters(&self) -> Vec<Mat<f64>> {
+        let centers = self
+            .centers
+            .as_ref()
+            .expect("SubspaceKMeans must be fitted before calling get_clusters()");
+        let (c, p) = centers.shape();
+
+        (0..c)
+            .map(|k| Mat::from_fn(1, p, |_, j| centers[(k, j)]))
+            .collect()
     }
 }
 
@@ -293,5 +349,9 @@ impl Clusterer for GaussianMixtureModel {
 
     fn get_members(&self, x: &Mat<f64>, cluster_idx: usize) -> Vec<usize> {
         self.get_members(x, cluster_idx)
+    }
+
+    fn get_clusters(&self) -> Vec<Mat<f64>> {
+        self.components.iter().map(|comp| comp.mu.clone()).collect()
     }
 }
