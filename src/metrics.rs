@@ -254,61 +254,123 @@ pub mod classification {
 
 pub mod clustering {
 
-    use faer::{Mat, MatRef, RowRef};
+    use faer::{Mat, MatRef, RowRef, ColRef};
 
     use crate::Clusterer;
 
-    /// # Arguments
-    /// - `cluster_center`: The center of a cluster a row matrix [1xp]
-    /// - `x`: A reference to a matrix matrix of shape [nxp]  
-    /// - `weights`: A reference to a row of weights. In the case of hard clusters the values should be ones and zeros (corresponding to the indexes of the patterns that have been assigned to a specific cluster and zero otherwise).
-    ///    In the case of soft clustering the memberships or typicalities for the PCM.
+    /// Computes the root-mean-square within-cluster scatter `S_i` for a single cluster.
     ///
-    /// # Returns
+    /// For cluster center `v_i` (`[1 x p]`), input matrix `x` (`[n x p]`), and sample
+    /// membership weights `w_i` (`[1 x n]`, e.g., binary `0.0`/`1.0` indicators or soft
+    /// memberships), this evaluates:
     ///
-    /// A matrix of shape [nx1], which represents the squared distance of each pattern from the cluster center
+    /// $$S_i = \sqrt{\frac{\sum_{k=1}^{n} w_{ik} \, \|\mathbf{x}_k - \mathbf{v}_i\|_2^2}{\sum_{k=1}^{n} w_{ik}}}$$
     ///
+    /// Returns `0.0` if the total cluster weight `sum(w_i)` is zero (empty cluster).
     pub(crate) fn scatter(
         cluster_center: RowRef<'_, f64>,
         x: MatRef<'_, f64>,
-        weights: RowRef<'_, f64>,
+        weights: ColRef<'_, f64>,
     ) -> f64 {
-        let n = weights.sum();
+        let n = x.nrows();
         let p = x.ncols();
-        //The weighted input matrix. Multiply all columns a pattern x_i by the weight which
-        let x = Mat::from_fn(x.nrows(), 0, |i, _| {
-            let mut distance = 0.0;
-            for j in 0..p {
-                distance += x[(i, j)] - cluster_center[j];
+        assert_eq!(cluster_center.ncols(), p);
+        assert_eq!(weights.nrows(), n);
+
+        let total_weight = weights.sum();
+        if total_weight <= f64::EPSILON {
+            return 0.0;
+        }
+
+        let mut weighted_sq_sum = 0.0;
+        for i in 0..n {
+            let w = weights[i];
+            if w > 0.0 {
+                let mut sq_dist = 0.0;
+                for j in 0..p {
+                    let diff = x[(i, j)] - cluster_center[j];
+                    sq_dist += diff * diff;
+                }
+                weighted_sq_sum += w * sq_dist;
             }
-            distance * weights[i]
-        });
-        if n > 0.0 { (x.sum() / n).sqrt() } else { 0.0 }
+        }
+
+        (weighted_sq_sum / total_weight).sqrt()
     }
 
-    /// Measures the separation between two cluster centers.
+    /// Measures the Euclidean separation $M_{ij} = \|\mathbf{c}_1 - \mathbf{c}_2\|_2$ between two cluster centers.
     ///
     /// # Arguments
     ///
-    /// `c1`: The center of cluster c1, a row vector of dimensions [1xp]
-    /// `c2`: The center of cluster c2, a row vector of dimensions [1xp]
+    /// - `c1`: The center of the first cluster, a row vector of dimensions `[1 x p]`.
+    /// - `c2`: The center of the second cluster, a row vector of dimensions `[1 x p]`.
     ///
     /// # Returns
     ///
-    /// A single number that is a measure the
+    /// The Euclidean distance between `c1` and `c2`.
     pub(crate) fn separation(c1: RowRef<'_, f64>, c2: RowRef<'_, f64>) -> f64 {
-        let mut distance = 0.0;
         assert_eq!(c1.ncols(), c2.ncols());
 
+        let mut distance = 0.0;
         for i in 0..c1.ncols() {
-            distance += (c1[i] - c2[i]).powf(2.0);
+            let diff = c1[i] - c2[i];
+            distance += diff * diff;
         }
 
         distance.sqrt()
     }
 
-    pub fn davies_bouldin_index(model: &impl Clusterer) -> f64 {
-        0.0
+    /// Computes the Davies-Bouldin Index for a fitted clustering model on `x`.
+    ///
+    /// Evaluates the average worst-case similarity ratio between each cluster `i` and
+    /// its most similar counterpart `j != i`:
+    ///
+    /// $$\text{DB} = \frac{1}{c} \sum_{i=1}^{c} \max_{j \neq i} \left( \frac{S_i + S_j}{M_{ij}} \right)$$
+    ///
+    /// where $S_i$ is the within-cluster root-mean-square scatter and $M_{ij}$ is the
+    /// Euclidean distance between cluster centers $\mathbf{v}_i$ and $\mathbf{v}_j$.
+    /// Lower values indicate better-separated, more compact clusters.
+    ///
+    /// Returns `0.0` if fewer than 2 clusters are present.
+    pub fn davies_bouldin_index(model: &impl Clusterer, x: &Mat<f64>) -> f64 {
+        let clusters = model.get_clusters();
+        let c = clusters.len();
+        if c < 2 {
+            return 0.0;
+        }
+
+        let scatters: Vec<f64> = clusters
+            .iter()
+            .enumerate()
+            .map(|(i, center)| {
+                let weights = model.get_weights(x, i); // [n x 1]
+                scatter(center.row(0), x.as_ref(), weights.col(0))
+            })
+            .collect();
+
+        let mut total_ratio = 0.0;
+        for (i, c1) in clusters.iter().enumerate() {
+            let mut max_ratio = 0.0;
+            for (j, c2) in clusters.iter().enumerate() {
+                if i != j {
+                    let sep = separation(c1.row(0), c2.row(0));
+                    let ratio = if sep > f64::EPSILON {
+                        (scatters[i] + scatters[j]) / sep
+                    } else if scatters[i] + scatters[j] > 0.0 {
+                        f64::INFINITY
+                    } else {
+                        0.0
+                    };
+
+                    if ratio > max_ratio {
+                        max_ratio = ratio;
+                    }
+                }
+            }
+            total_ratio += max_ratio;
+        }
+
+        total_ratio / (c as f64)
     }
 }
 

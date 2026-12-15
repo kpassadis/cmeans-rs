@@ -1,5 +1,5 @@
-use cmeans::Clusterer;
 use cmeans::gmm::{CovarianceType, GaussianMixtureModel};
+use cmeans::{Clusterer, metrics};
 use std::collections::HashMap;
 mod common;
 
@@ -39,4 +39,8 @@ fn test_gmm_on_iris() {
     let acc = cmeans::metrics::classification::accuracy(&conf_mat);
     println!("{:?}", conf_mat);
     println!("Accuracy: {acc}");
+
+    let dbi = metrics::clustering::davies_bouldin_index(&gmm, &x);
+
+    println!("{dbi}");
 }
