@@ -254,7 +254,7 @@ pub mod classification {
 
 pub mod clustering {
 
-    use faer::{Mat, MatRef, RowRef, ColRef};
+    use faer::{ColRef, Mat, MatRef, RowRef};
 
     use crate::Clusterer;
 

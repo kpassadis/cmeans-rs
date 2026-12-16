@@ -1,10 +1,19 @@
-use faer::Mat;
-use std::collections::HashMap;
-
 use crate::gmm::{CovarianceType, GaussianMixtureModel};
 use crate::pcm::PossibilisticMeans;
 use crate::subspace::SubspaceKMeans;
 use crate::{FuzzyMeans, UpdateMethod};
+use faer::Mat;
+use rayon::prelude::*;
+use serde::{Serialize, de::DeserializeOwned};
+use std::collections::HashMap;
+use std::error::Error;
+use std::path::Path;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OptimizationGoal {
+    Minimize,
+    Maximize,
+}
 
 /// Wrap all prossible types of hyper parameters in an enum
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -54,9 +63,39 @@ fn get_f64(params: &HyperParams<'_>, key: &str, default: Option<f64>) -> f64 {
 pub type HyperParams<'a> = HashMap<&'a str, Param>;
 
 /// Common interface across all clustering algorithms
-pub trait Clusterer: Sized + Send + Sync {
+pub trait Clusterer: Sized + Send + Sync + Serialize + DeserializeOwned {
+    /// Whether this algorithm minimizes a cost/distortion objective or maximizes log-likelihood.
+    const GOAL: OptimizationGoal;
+
     /// Fit a new model
     fn fit(x: &Mat<f64>, params: &HyperParams<'_>) -> Self;
+
+    /// Runs `n_restarts` independent initializations in parallel with `rayon`
+    /// and returns the model achieving the best `objective(x)`.
+    fn fit_multiple(x: &Mat<f64>, params: &HyperParams<'_>, n_restarts: usize) -> Self {
+        assert!(n_restarts > 0, "n_restarts must be at least 1");
+
+        if n_restarts == 1 {
+            return Self::fit(x, params);
+        }
+
+        (0..n_restarts)
+            .into_par_iter()
+            .map(|_| {
+                let model = Self::fit(x, params);
+                let score = model.objective(x);
+                (model, score)
+            })
+            .reduce_with(|best, candidate| {
+                let is_better = match Self::GOAL {
+                    OptimizationGoal::Minimize => candidate.1 < best.1,
+                    OptimizationGoal::Maximize => candidate.1 > best.1,
+                };
+                if is_better { candidate } else { best }
+            })
+            .expect("n_restarts > 0 guarantees at least one run")
+            .0
+    }
 
     /// Predict a hard cluster assignment for each pattern
     fn predict_hard(&self, x: &Mat<f64>) -> Vec<usize>;
@@ -200,11 +239,23 @@ pub trait Clusterer: Sized + Send + Sync {
     /// Returns a vector of length `c` containing the learned cluster centers,
     /// where each center is a `[1 x p]` row matrix (`Mat<f64>`).
     fn get_clusters(&self) -> Vec<Mat<f64>>;
+
+    /// Serializes the fitted clustering model to a JSON file at `path`.
+    fn save<P: AsRef<Path>>(&self, path: P) -> Result<(), Box<dyn Error>> {
+        crate::utils::save_model_to_json(self, path)
+    }
+
+    /// Loads a previously saved clustering model from a JSON file at `path`.
+    fn load<P: AsRef<Path>>(path: P) -> Result<Self, Box<dyn Error>> {
+        crate::utils::load_model_from_json(path)
+    }
 }
 
 // Concrete implementations
 
 impl Clusterer for FuzzyMeans {
+    const GOAL: OptimizationGoal = OptimizationGoal::Minimize;
+
     fn fit(x: &Mat<f64>, params: &HyperParams<'_>) -> Self {
         let c = get_usize(params, "c", None);
         let m = get_f64(params, "m", Some(2.0));
@@ -239,6 +290,8 @@ impl Clusterer for FuzzyMeans {
 }
 
 impl Clusterer for PossibilisticMeans {
+    const GOAL: OptimizationGoal = OptimizationGoal::Minimize;
+
     fn fit(x: &Mat<f64>, params: &HyperParams<'_>) -> Self {
         let c = get_usize(params, "c", None);
         let m = get_f64(params, "m", Some(2.0));
@@ -268,6 +321,8 @@ impl Clusterer for PossibilisticMeans {
 }
 
 impl Clusterer for SubspaceKMeans {
+    const GOAL: OptimizationGoal = OptimizationGoal::Minimize;
+
     fn fit(x: &Mat<f64>, params: &HyperParams<'_>) -> Self {
         let c = get_usize(params, "c", None);
         let alpha = get_f64(params, "alpha", Some(2.0));
@@ -322,6 +377,8 @@ impl Clusterer for SubspaceKMeans {
 }
 
 impl Clusterer for GaussianMixtureModel {
+    const GOAL: OptimizationGoal = OptimizationGoal::Maximize;
+
     fn fit(x: &Mat<f64>, params: &HyperParams<'_>) -> Self {
         let c = get_usize(params, "c", None);
         let cov_type = match params.get("cov_type") {

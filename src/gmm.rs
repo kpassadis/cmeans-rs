@@ -185,6 +185,7 @@ impl Component {
     }
 }
 
+#[derive(Serialize, Deserialize)]
 pub struct GaussianMixtureModel {
     pub(crate) components: Vec<Component>,
     cov_type: CovarianceType,

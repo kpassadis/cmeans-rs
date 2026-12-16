@@ -1,6 +1,8 @@
 use core::f64;
 use faer::Mat;
+use std::collections::HashSet;
 
+use faer::matrix_free::LinOp;
 use serde::{Serialize, de::DeserializeOwned};
 use std::error::Error;
 use std::fs::File;
@@ -364,6 +366,35 @@ pub fn sample_standard_normal(rng: &mut impl rand::Rng) -> f64 {
     (-2.0 * u1.ln()).sqrt() * (2.0 * std::f64::consts::PI * u2).cos()
 }
 
+pub fn train_test_split(x: &Mat<f64>, train_prop: f64) -> (Mat<f64>, Mat<f64>) {
+    assert!(train_prop > 0.0 && train_prop < 1.0);
+    let n = x.nrows() as f64;
+    let train_len = (train_prop * n) as usize;
+    let test_len = x.nrows() - train_len;
+    let mut rng = rand::rng();
+    let train_idx: HashSet<usize> = rand::seq::index::sample(&mut rng, x.nrows(), train_len)
+        .into_iter()
+        .collect();
+    let mut train_x = Mat::zeros(train_len, x.ncols());
+    let mut test_x = Mat::zeros(test_len, x.ncols());
+    let mut train_offset = 0_usize;
+    let mut test_offset = 0_usize;
+    for i in 0..x.nrows() {
+        if train_idx.contains(&i) {
+            test_offset += 1;
+            for j in 0..x.ncols() {
+                train_x[(i - train_offset, j)] = x[(i, j)];
+            }
+        } else {
+            train_offset += 1;
+            for j in 0..x.ncols() {
+                test_x[(i - test_offset, j)] = x[(i, j)];
+            }
+        }
+    }
+    (train_x, test_x)
+}
+
 #[cfg(test)]
 mod tests {
 
@@ -371,8 +402,25 @@ mod tests {
 
     use crate::utils::submat;
 
-    use super::{Axis, Cmp, distance_matrix, load_csv_to_mat, sum, which};
+    use super::{Axis, Cmp, distance_matrix, load_csv_to_mat, sum, train_test_split, which};
     use faer::{Mat, mat};
+
+    #[test]
+    fn test_train_test_split() {
+        let x = mat![
+            [0.1, 0.15, 0.2],
+            [0.1, 0.2, 0.3],
+            [0.2, 0.21, 0.5],
+            [0.3, 0.2, 0.8],
+            [0.6, 0.7, 0.5],
+            [0.1, 0.3, 0.9],
+        ];
+
+        let (x_train, x_test) = train_test_split(&x, 0.5);
+        assert_eq!(x_train.nrows(), x_test.nrows());
+
+        println!("{:?}", x_train)
+    }
 
     #[test]
     fn test_distance_matrix() {
