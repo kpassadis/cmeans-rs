@@ -2,12 +2,14 @@ use std::time::{Duration, Instant};
 
 use cmeans::UpdateMethod;
 use cmeans::gmm::CovarianceType;
+use cmeans::utils::{Axis, submat};
 use cmeans::preprocessing::{MinMaxScaler, StandardScaler, log2_transform};
 use cmeans::{
     Clusterer, FuzzyMeans, gmm::GaussianMixtureModel, pcm::PossibilisticMeans,
     subspace::SubspaceKMeans,
 };
 use faer::Mat;
+use rand::seq::SliceRandom;
 use std::collections::HashMap;
 
 mod common;
@@ -63,7 +65,7 @@ where
     for i in 0..nrows {
         let (x_train_raw, y_train, x_test_raw, true_label) = make_loo_fold(x, &row_labels, i);
 
-        let (scaler, x_train) = MinMaxScaler::fit_transform(&x_train_raw);
+        let (scaler, x_train) = StandardScaler::fit_transform(&x_train_raw);
         let x_test = scaler.transform(&x_test_raw);
 
         let model = fit_fn(&x_train);
@@ -90,21 +92,27 @@ where
 #[test]
 fn benchmark_all_methods_on_alon_loocv() {
     let k = 2;
-    let max_iter = 200;
+    let max_iter = 100;
     let (x, y) = common::load_gender("tests/data/alon.csv", true);
 
+    let mut idx: Vec<usize> = (0..x.ncols()).collect();
+    idx.shuffle(&mut rand::rng()); 
+    idx.truncate(250);
+
+    let x = submat(&x, &idx, Axis::Vertical);
+
     run_loocv("SubspaceKMeans", &x, &y, |xt| {
-        SubspaceKMeans::fit(k, 3.4, 1e-6, xt, max_iter)
+        SubspaceKMeans::fit(k, 4.7, 1e-6, xt, max_iter)
     });
 
     run_loocv("FuzzyMeans", &x, &y, |xt| {
-        FuzzyMeans::fit(k, 1.15, xt, max_iter, UpdateMethod::BatchCenterUpdate)
+        FuzzyMeans::fit(k, 1.5, xt, max_iter, UpdateMethod::ImmediateCenterUpdate)
     });
 
     run_loocv("GMM (Diagonal)", &x, &y, |xt| {
-        GaussianMixtureModel::fit(k, CovarianceType::Diagonal, xt, max_iter, 1e-4, 1e-5)
+        GaussianMixtureModel::fit(k, CovarianceType::Diagonal, xt, max_iter, 1e-4, 1e-2)
     });
     run_loocv("PossibilisticMeans", &x, &y, |xt| {
-        PossibilisticMeans::fit(k, 1.15, xt, max_iter)
+        PossibilisticMeans::fit(k, 1.8, xt, max_iter)
     });
 }
