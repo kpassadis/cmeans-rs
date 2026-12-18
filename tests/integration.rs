@@ -7,7 +7,7 @@ mod common;
 
 #[test]
 fn load_iris_returns_array() {
-    let (x, groups) = common::load_iris("tests/data/iris.csv");
+    let (x, groups) = common::load_iris("tests/data/iris.csv", true);
     assert_eq!(x.nrows(), 150);
     assert_eq!(x.ncols(), 4);
     assert_eq!(groups.keys().len(), 3);
@@ -16,7 +16,7 @@ fn load_iris_returns_array() {
 
 #[test]
 fn iris_data_is_clustered() {
-    let (x, _) = common::load_iris("tests/data/iris.csv");
+    let (x, _) = common::load_iris("tests/data/iris.csv", true);
     let model =
         cmeans::FuzzyMeans::fit(3, 2.0, &x, 150, cmeans::UpdateMethod::ImmediateCenterUpdate);
     let memberships = model.predict_memberships(&x);

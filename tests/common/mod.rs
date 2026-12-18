@@ -1,7 +1,59 @@
+use cmeans::Clusterer;
 use csv::ReaderBuilder;
 use faer::Mat;
 use std::collections::HashMap;
 use std::path::Path;
+use std::time::Duration;
+
+pub struct BenchResult {
+    pub(crate) name: &'static str,
+    pub(crate) train_acc: f64,
+    pub(crate) test_acc: f64,
+    pub(crate) test_dbi: f64,
+    pub(crate) elapsed: Duration,
+    pub(crate) test_preds: HashMap<String, Vec<usize>>,
+}
+
+pub fn evaluate_model<C: Clusterer>(
+    name: &'static str,
+    model: &C,
+    x_train: &Mat<f64>,
+    y_train: &HashMap<String, Vec<usize>>,
+    x_test: &Mat<f64>,
+    y_test: &HashMap<String, Vec<usize>>,
+    elapsed: Duration,
+) -> BenchResult {
+    // 1. Infer cluster -> class mapping strictly on the training set
+    let class_assignment = model.infer_classes(x_train, y_train);
+
+    // 2. Evaluate on train and unseen test splits
+    let train_preds = model.predict_classes(x_train, &class_assignment);
+    let train_cm = cmeans::metrics::classification::confusion_matrix(y_train, &train_preds);
+    let train_acc = cmeans::metrics::classification::accuracy(&train_cm);
+
+    let test_preds = model.predict_classes(x_test, &class_assignment);
+    let test_cm = cmeans::metrics::classification::confusion_matrix(y_test, &test_preds);
+    let test_acc = cmeans::metrics::classification::accuracy(&test_cm);
+
+    let test_dbi = cmeans::metrics::clustering::davies_bouldin_index(model, x_test);
+
+    println!("=== {name} ===");
+    println!("Class mapping (train): {class_assignment:?}");
+    println!("Test confusion matrix: {test_cm:?}");
+    println!(
+        "Train Acc: {train_acc:.4} | Test Acc: {test_acc:.4} | Test DBI: {test_dbi:.4} | Time: {:.2?}\n",
+        elapsed
+    );
+
+    BenchResult {
+        name,
+        train_acc,
+        test_acc,
+        test_dbi,
+        elapsed,
+        test_preds,
+    }
+}
 
 pub fn load_breast_cancer<P: AsRef<Path>>(path: P) -> (Mat<f64>, Mat<f64>) {
     let mut rdr = ReaderBuilder::new()
@@ -112,13 +164,19 @@ pub fn load_faithful<P: AsRef<Path>>(path: P) -> Mat<f64> {
     x
 }
 
-pub fn load_gender<P: AsRef<Path>>(path: P) -> (Mat<f64>, HashMap<String, Vec<usize>>) {
-    load_iris(path)
+pub fn load_gender<P: AsRef<Path>>(
+    path: P,
+    has_headers: bool,
+) -> (Mat<f64>, HashMap<String, Vec<usize>>) {
+    load_iris(path, has_headers)
 }
 
-pub fn load_iris<P: AsRef<Path>>(path: P) -> (Mat<f64>, HashMap<String, Vec<usize>>) {
+pub fn load_iris<P: AsRef<Path>>(
+    path: P,
+    has_headers: bool,
+) -> (Mat<f64>, HashMap<String, Vec<usize>>) {
     let mut rdr = ReaderBuilder::new()
-        .has_headers(true)
+        .has_headers(has_headers)
         .from_path(path)
         .unwrap();
 
@@ -167,7 +225,7 @@ pub fn load_iris<P: AsRef<Path>>(path: P) -> (Mat<f64>, HashMap<String, Vec<usiz
 
 #[test]
 fn test_load_gender() {
-    let (x, y) = load_gender("tests/data/gender.csv");
+    let (x, y) = load_gender("tests/data/gender.csv", true);
     assert_eq!(y.keys().len(), 2);
     assert_eq!(x.nrows(), 10_000);
 }

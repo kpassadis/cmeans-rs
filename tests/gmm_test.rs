@@ -5,7 +5,7 @@ mod common;
 
 #[test]
 fn gmm_test_on_gender() {
-    let (x, y) = common::load_gender("tests/data/gender.csv");
+    let (x, y) = common::load_gender("tests/data/gender.csv", true);
     let max_iter = 100;
     let k = 2;
     let cov_type = CovarianceType::Diagonal;
@@ -47,7 +47,7 @@ fn gmm_test_on_gender() {
 
 #[test]
 fn test_gmm_on_iris() {
-    let (x, groups) = common::load_iris("tests/data/iris.csv");
+    let (x, groups) = common::load_iris("tests/data/iris.csv", true);
     let max_iter = 100;
     let k = 3;
     let cov_type = CovarianceType::Diagonal;
