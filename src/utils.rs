@@ -635,12 +635,4 @@ mod tests {
         assert_eq!(x2.shape().0, 2);
     }
 
-    #[test]
-    fn test_load_csv_file_to_matrix() {
-        let raw_data: Result<Mat<f64>, _> =
-            load_csv_to_mat("/home/kpassadis/datasets/genes/data.csv", Some(0));
-        assert!(raw_data.is_ok());
-        let raw_data = raw_data.unwrap();
-        println!("Row data len: {}", raw_data.ncols());
-    }
 }

@@ -164,6 +164,10 @@ pub fn load_faithful<P: AsRef<Path>>(path: P) -> Mat<f64> {
     x
 }
 
+pub fn load_synthetic() -> (Mat<f64>, HashMap<String, Vec<usize>>) {
+    load_iris("tests/data/synthetic_clusters_abc.csv", true)
+}
+
 pub fn load_traffic_signs() -> (Mat<f64>, HashMap<String, Vec<usize>>) {
     load_iris("tests/data/traffic_signs.csv", true)
 }
