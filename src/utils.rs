@@ -2,11 +2,12 @@ use core::f64;
 use faer::Mat;
 use std::collections::HashSet;
 
-use faer::matrix_free::LinOp;
+use rand::Rng;
 use serde::{Serialize, de::DeserializeOwned};
+use std::collections::HashMap;
 use std::error::Error;
 use std::fs::File;
-use std::io::{BufRead, BufReader, BufWriter};
+use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::path::Path;
 
 /// Read a CSV file into a matrix. If a line contains an invalid entry (one that cannot be parsed into a floating point number)
@@ -366,6 +367,63 @@ pub fn sample_standard_normal(rng: &mut impl rand::Rng) -> f64 {
     (-2.0 * u1.ln()).sqrt() * (2.0 * std::f64::consts::PI * u2).cos()
 }
 
+pub fn train_test_split_labeled(
+    x: &Mat<f64>,
+    y: &HashMap<String, Vec<usize>>,
+    train_prop: f64,
+    rng: &mut impl Rng,
+) -> (
+    Mat<f64>,
+    HashMap<String, Vec<usize>>,
+    Mat<f64>,
+    HashMap<String, Vec<usize>>,
+) {
+    assert!(train_prop > 0.0 && train_prop < 1.0);
+
+    let (nrows, ncols) = x.shape();
+    let train_len = (train_prop * nrows as f64).round() as usize;
+    let test_len = nrows.saturating_sub(train_len);
+    assert!(train_len > 0 && test_len > 0);
+
+    // Map each original row index to its ground-truth class label
+    let mut row_to_label: Vec<Option<&String>> = vec![None; nrows];
+    for (label, indices) in y {
+        for &idx in indices {
+            row_to_label[idx] = Some(label);
+        }
+    }
+
+    let train_idx: HashSet<usize> = rand::seq::index::sample(rng, nrows, train_len)
+        .into_iter()
+        .collect();
+
+    let mut x_train = Mat::zeros(train_len, ncols);
+    let mut x_test = Mat::zeros(test_len, ncols);
+    let mut y_train: HashMap<String, Vec<usize>> = HashMap::new();
+    let mut y_test: HashMap<String, Vec<usize>> = HashMap::new();
+
+    let (mut train_row, mut test_row) = (0, 0);
+
+    // Iterating `i` in ascending order guarantees `y_train` and `y_test` index lists stay sorted
+    for i in 0..nrows {
+        if train_idx.contains(&i) {
+            x_train.row_mut(train_row).copy_from(x.row(i));
+            if let Some(label) = row_to_label[i] {
+                y_train.entry(label.clone()).or_default().push(train_row);
+            }
+            train_row += 1;
+        } else {
+            x_test.row_mut(test_row).copy_from(x.row(i));
+            if let Some(label) = row_to_label[i] {
+                y_test.entry(label.clone()).or_default().push(test_row);
+            }
+            test_row += 1;
+        }
+    }
+
+    (x_train, y_train, x_test, y_test)
+}
+
 pub fn train_test_split(x: &Mat<f64>, train_prop: f64) -> (Mat<f64>, Mat<f64>) {
     assert!(train_prop > 0.0 && train_prop < 1.0);
     let n = x.nrows() as f64;
@@ -393,6 +451,84 @@ pub fn train_test_split(x: &Mat<f64>, train_prop: f64) -> (Mat<f64>, Mat<f64>) {
         }
     }
     (train_x, test_x)
+}
+
+/// Exports test features, ground-truth labels, and model predictions to a single CSV
+/// ready for plotting in R (`ggplot2`, `pairs`, `GGally::ggpairs`, etc.).
+///
+/// # Arguments
+/// - `path`: Destination CSV file path.
+/// - `x`: Test feature matrix of shape `[n x p]`.
+/// - `feature_names`: Column headers for `x` (must have length `p`).
+/// - `y_true`: Ground-truth map (`label -> row indices`).
+/// - `model_preds`: Slice of `(model_name, predicted_label_map)` pairs.
+pub fn export_results_to_csv<P: AsRef<Path>>(
+    path: P,
+    x: &Mat<f64>,
+    feature_names: &[&str],
+    y_true: &HashMap<String, Vec<usize>>,
+    model_preds: &[(&str, &HashMap<String, Vec<usize>>)],
+) -> Result<(), Box<dyn Error>> {
+    let (nrows, ncols) = x.shape();
+    assert_eq!(
+        feature_names.len(),
+        ncols,
+        "feature_names length must match x.ncols()"
+    );
+
+    // Invert ground-truth HashMap -> row-indexed Vec
+    let mut true_labels = vec!["unknown"; nrows];
+    for (label, indices) in y_true {
+        for &idx in indices {
+            if idx < nrows {
+                true_labels[idx] = label.as_str();
+            }
+        }
+    }
+
+    // Invert each model's prediction HashMap -> row-indexed Vec
+    let pred_cols: Vec<Vec<&str>> = model_preds
+        .iter()
+        .map(|(_, pred_map)| {
+            let mut col = vec!["unknown"; nrows];
+            for (label, indices) in *pred_map {
+                for &idx in indices {
+                    if idx < nrows {
+                        col[idx] = label.as_str();
+                    }
+                }
+            }
+            col
+        })
+        .collect();
+
+    let file = File::create(path)?;
+    let mut w = BufWriter::new(file);
+
+    // Header: feature_1,...,feature_p,true_label,pred_ModelA,...
+    for name in feature_names {
+        write!(w, "{name},")?;
+    }
+    write!(w, "true_label")?;
+    for (model_name, _) in model_preds {
+        write!(w, ",pred_{model_name}")?;
+    }
+    writeln!(w)?;
+
+    // Rows
+    for i in 0..nrows {
+        for j in 0..ncols {
+            write!(w, "{},", x[(i, j)])?;
+        }
+        write!(w, "{}", true_labels[i])?;
+        for col in &pred_cols {
+            write!(w, ",{}", col[i])?;
+        }
+        writeln!(w)?;
+    }
+
+    w.flush()?;
+    Ok(())
 }
 
 #[cfg(test)]

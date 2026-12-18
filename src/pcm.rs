@@ -40,8 +40,8 @@ impl Cluster {
             m > 0.0,
             "the value of m specified should be larger than zero"
         );
-        let v = Mat::from_fn(n, 1, |_, _| 1.0 / (c as f64));
-        let tau = Mat::from_fn(1, p, |_, j| row[j]);
+        let v = Mat::from_fn(1, p, |_, j| row[j]);
+        let tau = Mat::from_fn(n, 1, |_, _| 1.0 / (c as f64));
         Self {
             v,
             tau,

@@ -112,9 +112,13 @@ pub fn load_faithful<P: AsRef<Path>>(path: P) -> Mat<f64> {
     x
 }
 
+pub fn load_gender<P: AsRef<Path>>(path: P) -> (Mat<f64>, HashMap<String, Vec<usize>>) {
+    load_iris(path)
+}
+
 pub fn load_iris<P: AsRef<Path>>(path: P) -> (Mat<f64>, HashMap<String, Vec<usize>>) {
     let mut rdr = ReaderBuilder::new()
-        .has_headers(false)
+        .has_headers(true)
         .from_path(path)
         .unwrap();
 
@@ -159,4 +163,11 @@ pub fn load_iris<P: AsRef<Path>>(path: P) -> (Mat<f64>, HashMap<String, Vec<usiz
     }
 
     (x, groups)
+}
+
+#[test]
+fn test_load_gender() {
+    let (x, y) = load_gender("tests/data/gender.csv");
+    assert_eq!(y.keys().len(), 2);
+    assert_eq!(x.nrows(), 10_000);
 }
