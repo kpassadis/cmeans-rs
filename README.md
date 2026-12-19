@@ -22,8 +22,8 @@ The fuzzy c-means algorithm performs soft clustering, where each data point can 
 
 <div align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://latex.codecogs.com/svg.latex?\fg_white%20J_m%20=%20\sum_{j=0}^{k-1}\sum_{i=0}^{n-1}u_{ij}^m%20D_{mh}(x_i,\mu_j)^2">
-    <img src="https://latex.codecogs.com/svg.latex?\fg_black%20J_m%20=%20\sum_{j=0}^{k-1}\sum_{i=0}^{n-1}u_{ij}^m%20D_{mh}(x_i,\mu_j)^2" alt="Fuzzy C-Means Objective">
+    <source media="(prefers-color-scheme: dark)" srcset="https://latex.codecogs.com/svg.latex?{\color{white}J_m%20=%20\sum_{j=0}^{k-1}\sum_{i=0}^{n-1}u_{ij}^m%20D_{mh}(x_i,\mu_j)^2}">
+    <img src="https://latex.codecogs.com/svg.latex?{\color{black}J_m%20=%20\sum_{j=0}^{k-1}\sum_{i=0}^{n-1}u_{ij}^m%20D_{mh}(x_i,\mu_j)^2}" alt="Fuzzy C-Means Objective">
   </picture>
 </div>
 
