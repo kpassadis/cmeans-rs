@@ -1,9 +1,9 @@
 [package]
 name = "cmeans-rs"
-version = "0.3.2"
+version = "0.4.0"
 edition = "2024"
 authors = ["kostas passadis <kpassadis@gmail.com>"]
-description = "A high-performance Rust crate for soft clustering and subspace clustering algorithms (Fuzzy C-Means, Subspace K-Means)."
+description = "A high-performance Rust crate for soft clustering, subspace clustering, possibilistic cmeans and Gaussian Mixture Models (Fuzzy C-Means, Subspace K-Means, PCM, GMM)."
 license = "MIT"
 repository = "https://github.com/kpassadis/cmeans-rs" 
 readme = "README.md"
