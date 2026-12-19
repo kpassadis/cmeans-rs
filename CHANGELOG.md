@@ -41,3 +41,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Zero-Allocation update_centers & update_weights: Eliminated submat and dists heap allocations by accumulating column-wise directly over faer::Mat (which is column-major, making j in 0..p the outer loop cache-friendly).
 
 - Exposed get_centers and predict + Fixed test_init Float Comparison: Added get_centers(&self) -> &Mat<f64> and predict(&self, x: &Mat<f64>) -> Vec<usize>, and replaced as usize truncation in test_init with a floating-point tolerance check.
+
+## [0.4.0] - 2026-12-19
+
+- Added possibilistic means and gaussian mixture models
+- Created a unified interface for all clustering methods
+- Added the capability to infer classes when used in cliassification mode
+- Added the possibility to restart and escape local minima
