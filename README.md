@@ -21,10 +21,7 @@ A high-performance, pure-Rust crate built on `faer` for soft, possibilistic, sub
 The fuzzy c-means algorithm performs soft clustering, where each data point can belong to multiple clusters with a varying degree of membership. It minimizes the following objective:
 
 <div align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://latex.codecogs.com/svg.latex?{\color{white}J_m%20=%20\sum_{j=0}^{k-1}\sum_{i=0}^{n-1}u_{ij}^m%20D_{mh}(x_i,\mu_j)^2}">
-    <img src="https://latex.codecogs.com/svg.latex?{\color{black}J_m%20=%20\sum_{j=0}^{k-1}\sum_{i=0}^{n-1}u_{ij}^m%20D_{mh}(x_i,\mu_j)^2}" alt="Fuzzy C-Means Objective">
-  </picture>
+  <img src="https://latex.codecogs.com/svg.latex?{\color{gray}J_m%20=%20\sum_{j=0}^{k-1}\sum_{i=0}^{n-1}u_{ij}^m%20D_{mh}(x_i,\mu_j)^2}" alt="Fuzzy C-Means Objective">
 </div>
 
 where:
@@ -42,10 +39,7 @@ For example, in a wine dataset with 13 numeric features, the algorithm learns fe
 The Subspace clustering algorithm minimizes the following objective:
 
 <div align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://latex.codecogs.com/svg.latex?\fg_white%20E_{\alpha,\epsilon}%20=%20\sum_{j=0}^{k-1}\sum_{x%20\in%20C_j}\sum_{r=0}^{d-1}w_{jr}^\alpha(x_r%20-%20\mu_{jr})^2%20%2B%20\epsilon%20\sum_{j=0}^{k-1}\sum_{r=0}^{d-1}w_{jr}^\alpha">
-    <img src="https://latex.codecogs.com/svg.latex?\fg_black%20E_{\alpha,\epsilon}%20=%20\sum_{j=0}^{k-1}\sum_{x%20\in%20C_j}\sum_{r=0}^{d-1}w_{jr}^\alpha(x_r%20-%20\mu_{jr})^2%20%2B%20\epsilon%20\sum_{j=0}^{k-1}\sum_{r=0}^{d-1}w_{jr}^\alpha" alt="Subspace Clustering Objective">
-  </picture>
+  <img src="https://latex.codecogs.com/svg.latex?{\color{gray}E_{\alpha,\epsilon}%20=%20\sum_{j=0}^{k-1}\sum_{x%20\in%20C_j}\sum_{r=0}^{d-1}w_{jr}^\alpha(x_r%20-%20\mu_{jr})^2%20%2B%20\epsilon%20\sum_{j=0}^{k-1}\sum_{r=0}^{d-1}w_{jr}^\alpha}" alt="Subspace Clustering Objective">
 </div>
 
 where:
@@ -56,19 +50,13 @@ where:
 The equation to update the feature weights is given by:
 
 <div align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://latex.codecogs.com/svg.latex?\fg_white%20w_{jr}%20=%20\frac{(\sum_{x%20\in%20C_j}(x_r%20-%20\mu_{jr})^2%20%2B%20\epsilon)^{\frac{-1}{\alpha-1}}}{\sum_{i=0}^{d-1}(\sum_{x%20\in%20C_j}(x_i%20-%20\mu_{ji})^2%20%2B%20\epsilon)^{\frac{-1}{\alpha-1}}}">
-    <img src="https://latex.codecogs.com/svg.latex?\fg_black%20w_{jr}%20=%20\frac{(\sum_{x%20\in%20C_j}(x_r%20-%20\mu_{jr})^2%20%2B%20\epsilon)^{\frac{-1}{\alpha-1}}}{\sum_{i=0}^{d-1}(\sum_{x%20\in%20C_j}(x_i%20-%20\mu_{ji})^2%20%2B%20\epsilon)^{\frac{-1}{\alpha-1}}}" alt="Weight Update">
-  </picture>
+  <img src="https://latex.codecogs.com/svg.latex?{\color{gray}w_{jr}%20=%20\frac{(\sum_{x%20\in%20C_j}(x_r%20-%20\mu_{jr})^2%20%2B%20\epsilon)^{\frac{-1}{\alpha-1}}}{\sum_{i=0}^{d-1}(\sum_{x%20\in%20C_j}(x_i%20-%20\mu_{ji})^2%20%2B%20\epsilon)^{\frac{-1}{\alpha-1}}}}" alt="Weight Update">
 </div>
 
 And the equation to update the cluster centers is given by:
 
 <div align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://latex.codecogs.com/svg.latex?\fg_white%20\mu_{jr}%20=%20\frac{\sum_{x%20\in%20C_j}%20x_r}{|C_j|}">
-    <img src="https://latex.codecogs.com/svg.latex?\fg_black%20\mu_{jr}%20=%20\frac{\sum_{x%20\in%20C_j}%20x_r}{|C_j|}" alt="Center Update">
-  </picture>
+  <img src="https://latex.codecogs.com/svg.latex?{\color{gray}\mu_{jr}%20=%20\frac{\sum_{x%20\in%20C_j}%20x_r}{|C_j|}}" alt="Center Update">
 </div>
 
 ## Possibilistic C-Means
@@ -78,10 +66,7 @@ Possibilistic C-Means (PCM, Krishnapuram & Keller, 1993) relaxes Fuzzy C-Means' 
 Using the coupled update equations (PCM-II), the objective balances intra-cluster compactness (first term) against an anti-triviality penalty (second term) that prevents all typicalities from collapsing to zero:
 
 <div align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://latex.codecogs.com/svg.latex?\fg_white%20J_m(T,V)%20=%20\sum_{j=0}^{k-1}\sum_{i=0}^{n-1}t_{ij}^m%20d_{ij}^2%20%2B%20\sum_{j=0}^{k-1}\gamma_j\sum_{i=0}^{n-1}(1-t_{ij})^m">
-    <img src="https://latex.codecogs.com/svg.latex?\fg_black%20J_m(T,V)%20=%20\sum_{j=0}^{k-1}\sum_{i=0}^{n-1}t_{ij}^m%20d_{ij}^2%20%2B%20\sum_{j=0}^{k-1}\gamma_j\sum_{i=0}^{n-1}(1-t_{ij})^m" alt="Possibilistic C-Means Objective">
-  </picture>
+  <img src="https://latex.codecogs.com/svg.latex?{\color{gray}J_m(T,V)%20=%20\sum_{j=0}^{k-1}\sum_{i=0}^{n-1}t_{ij}^m%20d_{ij}^2%20%2B%20\sum_{j=0}^{k-1}\gamma_j\sum_{i=0}^{n-1}(1-t_{ij})^m}" alt="Possibilistic C-Means Objective">
 </div>
 
 subject to *t*<sub>ij</sub> ∈ [0, 1] and 0 < Σ<sub>i</sub> *t*<sub>ij</sub> < *n*, where:
@@ -93,28 +78,18 @@ subject to *t*<sub>ij</sub> ∈ [0, 1] and 0 < Σ<sub>i</sub> *t*<sub>ij</sub> <
 The typicality update (and inference prediction) equation is given by (with *t*<sub>ij</sub> = 1 when *d*<sub>ij</sub><sup>2</sup> = 0):
 
 <div align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://latex.codecogs.com/svg.latex?\fg_white%20t_{ij}%20=%20\frac{1}{1%20%2B%20\left(\frac{d_{ij}^2}{\gamma_j}\right)^{\frac{1}{m-1}}}">
-    <img src="https://latex.codecogs.com/svg.latex?\fg_black%20t_{ij}%20=%20\frac{1}{1%20%2B%20\left(\frac{d_{ij}^2}{\gamma_j}\right)^{\frac{1}{m-1}}}" alt="Typicality Update">
-  </picture>
+  <img src="https://latex.codecogs.com/svg.latex?{\color{gray}t_{ij}%20=%20\frac{1}{1%20%2B%20\left(\frac{d_{ij}^2}{\gamma_j}\right)^{\frac{1}{m-1}}}}" alt="Typicality Update">
 </div>
 
 The cluster center update equation is given by:
 
 <div align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://latex.codecogs.com/svg.latex?\fg_white%20v_j%20=%20\frac{\sum_{i=0}^{n-1}t_{ij}^m%20x_i}{\sum_{i=0}^{n-1}t_{ij}^m}">
-    <img src="https://latex.codecogs.com/svg.latex?\fg_black%20v_j%20=%20\frac{\sum_{i=0}^{n-1}t_{ij}^m%20x_i}{\sum_{i=0}^{n-1}t_{ij}^m}" alt="PCM Center Update">
-  </picture>
+  <img src="https://latex.codecogs.com/svg.latex?{\color{gray}v_j%20=%20\frac{\sum_{i=0}^{n-1}t_{ij}^m%20x_i}{\sum_{i=0}^{n-1}t_{ij}^m}}" alt="PCM Center Update">
 </div>
-
 And the coupled scale parameter update (typically with *K* = 1, initialized from a preliminary Fuzzy C-Means pass using *u*<sub>ij</sub><sup>m</sup> in place of *t*<sub>ij</sub><sup>m</sup>) is given by:
 
 <div align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://latex.codecogs.com/svg.latex?\fg_white%20\gamma_j%20=%20K\frac{\sum_{i=0}^{n-1}t_{ij}^m%20d_{ij}^2}{\sum_{i=0}^{n-1}t_{ij}^m}">
-    <img src="https://latex.codecogs.com/svg.latex?\fg_black%20\gamma_j%20=%20K\frac{\sum_{i=0}^{n-1}t_{ij}^m%20d_{ij}^2}{\sum_{i=0}^{n-1}t_{ij}^m}" alt="Scale Parameter Update">
-  </picture>
+  <img src="https://latex.codecogs.com/svg.latex?{\color{gray}\gamma_j%20=%20K\frac{\sum_{i=0}^{n-1}t_{ij}^m%20d_{ij}^2}{\sum_{i=0}^{n-1}t_{ij}^m}}" alt="Scale Parameter Update">
 </div>
 
 *Note:* Because *γ*<sub>j</sub> is re-estimated iteratively in PCM-II, the objective *J*<sub>m</sub> is not strictly guaranteed to decrease monotonically; convergence is typically checked via prototype or typicality change.
@@ -124,19 +99,13 @@ And the coupled scale parameter update (typically with *K* = 1, initialized from
 A Gaussian Mixture Model models the dataset as a weighted combination of *k* multivariate Gaussian distributions, each parameterized by a mixing weight *π*<sub>j</sub>, mean vector *μ*<sub>j</sub>, and covariance matrix Σ<sub>j</sub>. Unlike distortion-based models that minimize a cost function, GMM **maximizes** the total observed marginal log-likelihood via Expectation-Maximization (EM) using the log-sum-exp trick for numerical stability:
 
 <div align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://latex.codecogs.com/svg.latex?\fg_white%20\mathcal{L}(\theta%20\mid%20X)%20=%20\sum_{i=0}^{n-1}\ln\left(\sum_{j=0}^{k-1}\pi_j\,\mathcal{N}(x_i\mid\mu_j,\Sigma_j)\right)">
-    <img src="https://latex.codecogs.com/svg.latex?\fg_black%20\mathcal{L}(\theta%20\mid%20X)%20=%20\sum_{i=0}^{n-1}\ln\left(\sum_{j=0}^{k-1}\pi_j\,\mathcal{N}(x_i\mid\mu_j,\Sigma_j)\right)" alt="GMM Log-Likelihood Objective">
-  </picture>
+  <img src="https://latex.codecogs.com/svg.latex?{\color{gray}\mathcal{L}(\theta%20\mid%20X)%20=%20\sum_{i=0}^{n-1}\ln\left(\sum_{j=0}^{k-1}\pi_j\,\mathcal{N}(x_i\mid\mu_j,\Sigma_j)\right)}" alt="GMM Log-Likelihood Objective">
 </div>
 
 where each component density over a *p*-dimensional feature space is:
 
 <div align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://latex.codecogs.com/svg.latex?\fg_white%20\mathcal{N}(x_i\mid\mu_j,\Sigma_j)%20=%20\frac{1}{(2\pi)^{p/2}|\Sigma_j|^{1/2}}\exp\left(-\frac{1}{2}(x_i-\mu_j)^T\Sigma_j^{-1}(x_i-\mu_j)\right)">
-    <img src="https://latex.codecogs.com/svg.latex?\fg_black%20\mathcal{N}(x_i\mid\mu_j,\Sigma_j)%20=%20\frac{1}{(2\pi)^{p/2}|\Sigma_j|^{1/2}}\exp\left(-\frac{1}{2}(x_i-\mu_j)^T\Sigma_j^{-1}(x_i-\mu_j)\right)" alt="Multivariate Gaussian Density">
-  </picture>
+  <img src="https://latex.codecogs.com/svg.latex?{\color{gray}\mathcal{N}(x_i\mid\mu_j,\Sigma_j)%20=%20\frac{1}{(2\pi)^{p/2}|\Sigma_j|^{1/2}}\exp\left(-\frac{1}{2}(x_i-\mu_j)^T\Sigma_j^{-1}(x_i-\mu_j)\right)}" alt="Multivariate Gaussian Density">
 </div>
 
 - *π*<sub>j</sub> is the mixing weight of component *j* (with *π*<sub>j</sub> ≥ 0 and Σ<sub>j</sub> *π*<sub>j</sub> = 1).
@@ -148,26 +117,17 @@ where each component density over a *p*-dimensional feature space is:
 In the **E-step**, EM computes the posterior responsibility *γ*<sub>ij</sub> = *P*(*z*<sub>i</sub> = *j* | *x*<sub>i</sub>) of component *j* for sample *i*:
 
 <div align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://latex.codecogs.com/svg.latex?\fg_white%20\gamma_{ij}%20=%20\frac{\pi_j\,\mathcal{N}(x_i\mid\mu_j,\Sigma_j)}{\sum_{l=0}^{k-1}\pi_l\,\mathcal{N}(x_i\mid\mu_l,\Sigma_l)}">
-    <img src="https://latex.codecogs.com/svg.latex?\fg_black%20\gamma_{ij}%20=%20\frac{\pi_j\,\mathcal{N}(x_i\mid\mu_j,\Sigma_j)}{\sum_{l=0}^{k-1}\pi_l\,\mathcal{N}(x_i\mid\mu_l,\Sigma_l)}" alt="GMM E-Step Responsibility">
-  </picture>
+  <img src="https://latex.codecogs.com/svg.latex?{\color{gray}\gamma_{ij}%20=%20\frac{\pi_j\,\mathcal{N}(x_i\mid\mu_j,\Sigma_j)}{\sum_{l=0}^{k-1}\pi_l\,\mathcal{N}(x_i\mid\mu_l,\Sigma_l)}}" alt="GMM E-Step Responsibility">
 </div>
 
 In the **M-step**, component parameters are updated from the effective responsibility mass *N*<sub>j</sub>:
 
 <div align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://latex.codecogs.com/svg.latex?\fg_white%20\pi_j%20=%20\frac{N_j}{n},\quad%20\mu_j%20=%20\frac{1}{N_j}\sum_{i=0}^{n-1}\gamma_{ij}x_i,\quad%20N_j%20=%20\sum_{i=0}^{n-1}\gamma_{ij}">
-    <img src="https://latex.codecogs.com/svg.latex?\fg_black%20\pi_j%20=%20\frac{N_j}{n},\quad%20\mu_j%20=%20\frac{1}{N_j}\sum_{i=0}^{n-1}\gamma_{ij}x_i,\quad%20N_j%20=%20\sum_{i=0}^{n-1}\gamma_{ij}" alt="GMM M-Step Mean and Weight">
-  </picture>
+  <img src="https://latex.codecogs.com/svg.latex?{\color{gray}\pi_j%20=%20\frac{N_j}{n},\quad%20\mu_j%20=%20\frac{1}{N_j}\sum_{i=0}^{n-1}\gamma_{ij}x_i,\quad%20N_j%20=%20\sum_{i=0}^{n-1}\gamma_{ij}}" alt="GMM M-Step Mean and Weight">
 </div>
 
 <div align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://latex.codecogs.com/svg.latex?\fg_white%20\Sigma_j%20=%20\frac{1}{N_j}\sum_{i=0}^{n-1}\gamma_{ij}(x_i-\mu_j)(x_i-\mu_j)^T%20%2B%20\epsilon%20I">
-    <img src="https://latex.codecogs.com/svg.latex?\fg_black%20\Sigma_j%20=%20\frac{1}{N_j}\sum_{i=0}^{n-1}\gamma_{ij}(x_i-\mu_j)(x_i-\mu_j)^T%20%2B%20\epsilon%20I" alt="GMM M-Step Covariance">
-  </picture>
+  <img src="https://latex.codecogs.com/svg.latex?{\color{gray}\Sigma_j%20=%20\frac{1}{N_j}\sum_{i=0}^{n-1}\gamma_{ij}(x_i-\mu_j)(x_i-\mu_j)^T%20%2B%20\epsilon%20I}" alt="GMM M-Step Covariance">
 </div>
 
 ## Clustering Perspectives
@@ -263,20 +223,14 @@ fn main() {
 
 - **Davies-Bouldin Index (`davies_bouldin_index(model, x) -> f64`)**: Measures the average worst-case similarity ratio between each cluster and its most similar neighbor across all *c* clusters:
 
-  <div align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://latex.codecogs.com/svg.latex?\fg_white%20\text{DB}%20=%20\frac{1}{c}\sum_{i=0}^{c-1}\max_{j\neq%20i}\left(\frac{S_i%20%2B%20S_j}{M_{ij}}\right)">
-    <img src="https://latex.codecogs.com/svg.latex?\fg_black%20\text{DB}%20=%20\frac{1}{c}\sum_{i=0}^{c-1}\max_{j\neq%20i}\left(\frac{S_i%20%2B%20S_j}{M_{ij}}\right)" alt="Davies-Bouldin Index">
-  </picture>
+ <div align="center">
+  <img src="https://latex.codecogs.com/svg.latex?{\color{gray}\text{DB}%20=%20\frac{1}{c}\sum_{i=0}^{c-1}\max_{j\neq%20i}\left(\frac{S_i%20%2B%20S_j}{M_{ij}}\right)}" alt="Davies-Bouldin Index">
 </div>
 
   where *M*<sub>ij</sub> is the Euclidean distance between cluster centers *v*<sub>i</sub> and *v*<sub>j</sub>, and *S*<sub>i</sub> is the weighted root-mean-square intra-cluster scatter computed using the model's per-cluster sample weights `model.get_weights(x, i)` (generalizing seamlessly across hard assignments, fuzzy memberships, typicalities, and posterior responsibilities):
 
-  <div align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://latex.codecogs.com/svg.latex?\fg_white%20S_i%20=%20\sqrt{\frac{\sum_{r=0}^{n-1}w_{ir}\|x_r%20-%20v_i\|_2^2}{\sum_{r=0}^{n-1}w_{ir}}}">
-    <img src="https://latex.codecogs.com/svg.latex?\fg_black%20S_i%20=%20\sqrt{\frac{\sum_{r=0}^{n-1}w_{ir}\|x_r%20-%20v_i\|_2^2}{\sum_{r=0}^{n-1}w_{ir}}}" alt="Weighted Intra-Cluster Scatter">
-  </picture>
+ <div align="center">
+  <img src="https://latex.codecogs.com/svg.latex?{\color{gray}S_i%20=%20\sqrt{\frac{\sum_{r=0}^{n-1}w_{ir}\|x_r%20-%20v_i\|_2^2}{\sum_{r=0}^{n-1}w_{ir}}}}" alt="Weighted Intra-Cluster Scatter">
 </div>
 
   - **Range:** [0, ∞). Lower values indicate more compact, better-separated clusters; `0.0` is returned when fewer than 2 clusters exist.
@@ -284,12 +238,10 @@ fn main() {
 
 - **Hard-Cluster Cosine Similarity (`hard_cluster_cosine_similarity(a, b) -> f64`)**: Compares two clusters (or a cluster and a ground-truth class) from their **sorted** sample row index slices *C*<sub>a</sub> and *C*<sub>b</sub> using the Ochiai / binary cosine overlap:
 
-  <div align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://latex.codecogs.com/svg.latex?\fg_white%20\text{sim}_{\cos}(C_a,C_b)%20=%20\frac{|C_a%20\cap%20C_b|}{\sqrt{|C_a|\cdot|C_b|}}">
-    <img src="https://latex.codecogs.com/svg.latex?\fg_black%20\text{sim}_{\cos}(C_a,C_b)%20=%20\frac{|C_a%20\cap%20C_b|}{\sqrt{|C_a|\cdot|C_b|}}" alt="Hard Cluster Cosine Similarity">
-  </picture>
+ <div align="center">
+  <img src="https://latex.codecogs.com/svg.latex?{\color{gray}\text{sim}_{\cos}(C_a,C_b)%20=%20\frac{|C_a%20\cap%20C_b|}{\sqrt{|C_a|\cdot|C_b|}}}" alt="Hard Cluster Cosine Similarity">
 </div>
+
   - **Range:** [0, 1]. Computed via a two-pointer scan in *O*(|*C*<sub>a</sub>| + |*C*<sub>b</sub>|) time without allocating dense indicator vectors. Useful for comparing cluster agreement within a model or across different algorithms, and used internally by `infer_classes`.
 
 - **Model Objective (`model.objective(&x) -> f64`)**: Exposes each algorithm's native objective on any input matrix `x`—distortion/cost (lower is better) for `FuzzyMeans`, `PossibilisticMeans`, and `SubspaceKMeans`, and total observed marginal log-likelihood (higher is better) for `GaussianMixtureModel`.
